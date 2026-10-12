@@ -23,8 +23,14 @@
 - 2026-10-12: Chose MERN stack (MongoDB, Express, React, Node.js).
 - 2026-10-12: Money in integer paise to avoid floating-point errors.
 - 2026-10-12: AI explains deterministic results, never computes P&L itself.
+- 2026-10-13: Updated STT rates to 2026-04-01 rules (0.05% futures sell, 0.15% option premium sell, rounded to nearest rupee).
+- 2026-10-13: Replaced first-fill matching with signed position-walk FIFO algorithm generating exact lot-matches.
+- 2026-10-13: Introduced deterministic `tradeKey` to preserve journal notes across re-imports.
+- 2026-10-13: Brokerage computed per orderId rather than per fill.
+- 2026-10-13: Standardized commercial rounding (`roundHalfAwayFromZero`) and added LF gitattributes.
+- 2026-10-13: Scoped v1 strictly to NSE F&O (NFO segment).
 
 ## Last Handoff
-- **Done:** Phase 0 — Repo scaffolded, BUSINESS_RULES.md written, both client and server verified.
+- **Done:** Phase 0 — Repo scaffolded, BUSINESS_RULES.md thoroughly revised & verified, rounding utility implemented & tested.
 - **Next:** Phase 1 — Auth + DB (User model, JWT auth, login/register routes and UI).
-- **Blocked on:** Which broker to target for CSV import (determines Phase 2 parser).
+- **Blocked on:** Which broker to target for CSV import (Zerodha assumed default).
