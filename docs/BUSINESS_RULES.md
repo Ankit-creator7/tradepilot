@@ -180,175 +180,56 @@ Broker CSVs contain dates/times in IST. The importer:
 
 ## 4. Trade Matching Rules
 
-### 4.1 Matching Key
+### 4.1 Instrument key
+userId + symbol + exchange + segment + expiry + strike
 
-Executions belong to the same **position stream** if they share:
-`userId` + `symbol` + `exchange` + `segment` + `expiry` + `strike`
+### 4.2 Algorithm (position walk)
+1. Group executions by instrument key. Sort by executedAt, then tradeId.
+2. Walk the fills, tracking signed net position (BUY +qty, SELL −qty).
+3. Position 0 → non-zero opens a trade. Direction follows the sign (LONG/SHORT).
+4. Fills in the trade's direction are entries. Opposite fills are exits, matched FIFO
+   against open entry lots. Each match is stored as a lot match
+   `{entryExecId, exitExecId, qty, grossPnlPaise, exitedAt}`.
+5. Position returning to 0 closes the trade.
+6. A fill that crosses zero is split: one part closes the trade, the remainder opens
+   a new trade in the opposite direction.
+7. Open option positions past expiry get a system-generated expiry execution
+   (flagged source: "system") for review.
 
-### 4.2 Algorithm: Position Walk (replaces "first fill determines direction")
+### 4.3 Trade identity and re-matching
+- trade key = `hash(userId + instrument key + first entry executionId)`
+- When executions are imported, re-walk the affected instrument keys from all stored
+  executions and UPSERT trades by trade key. Never delete trades, so strategyId, tags,
+  notes and journal links survive.
 
-The old algorithm ("first fill determines direction") breaks when a trader
-closes a long and opens a short in the same instrument on the same day.
-A position walk handles this correctly.
-
-**Algorithm:**
-
-1. Group all executions (matched and unmatched) by matching key.
-2. Sort by `executedAt` ascending, then by `side` (`BUY` before `SELL`
-   if same timestamp, to be deterministic).
-3. Walk through fills maintaining a running signed position:
-   - BUY +qty, SELL −qty.
-   - `runningPosition` starts at 0.
-
-4. For each fill:
-   ```
-   previousPosition = runningPosition
-   if fill.side === "BUY":
-       runningPosition += fill.quantity
-   else:
-       runningPosition -= fill.quantity
-   ```
-
-5. **Classify the fill:**
-   - If `previousPosition >= 0` and fill is BUY → **opening long** (entry)
-   - If `previousPosition > 0` and fill is SELL → **closing long** (exit),
-     qty = `min(fill.quantity, previousPosition)`
-   - If `previousPosition <= 0` and fill is SELL → **opening short** (entry)
-   - If `previousPosition < 0` and fill is BUY → **closing short** (exit),
-     qty = `min(fill.quantity, abs(previousPosition))`
-   - If a fill **flips** the position (e.g., long 50, sell 80), it is **split**:
-     50 closes the long, 30 opens a new short. This creates two lot records
-     from one execution.
-
-6. **Boundaries:** A trade starts when position moves away from zero, and ends
-   when position returns to zero. Each zero-crossing starts a new trade.
-
-7. **FIFO within a trade:** Within a single trade (one zero-to-zero cycle),
-   match entry fills against exit fills in chronological order to produce
-   lot matches (§1.2).
-
-### 4.3 Lot Match P&L (exact, no rounding error)
-
-For each lot match:
-
-**LONG lot:**
-```
-grossPnlPaise = (exitPriceInPaise − entryPriceInPaise) × quantity
-```
-
-**SHORT lot:**
-```
-grossPnlPaise = (entryPriceInPaise − exitPriceInPaise) × quantity
-```
-
-No division, no rounding. Each lot P&L is exact.
-
-**Trade-level P&L** is the sum of its lot matches:
-```
-trade.grossPnlPaise = sum(lotMatch.grossPnlPaise for each lot in trade)
-```
-
-### 4.4 Weighted Average Price (display only)
-
-```
-avgEntryPaise = roundHalfAwayFromZero(sum(qty_i × price_i) / sum(qty_i))
-```
-
-Same for exit. **These are for display/UI only.** P&L is never computed from
-these averages.
-
-### 4.5 Trade Identity (deterministic, preserves journal data)
-
-Problem: if we rebuild trades on re-import, `_id` changes and all journal
-entries, notes, tags, and strategyId are lost.
-
-Solution: each trade has a `tradeKey` derived from its content:
-
-```
-tradeKey = hash(userId + symbol + exchange + segment + expiry + strike + sequenceNumber)
-```
-
-Where `sequenceNumber` is the Nth zero-to-zero cycle for this matching key
-(1st trade = 1, 2nd trade = 2, etc.), determined by the position walk order.
-
-On re-match:
-1. Run the position walk on all executions for this matching key.
-2. Compute `tradeKey` for each resulting trade.
-3. If a trade with this `tradeKey` already exists → **update** its execution
-   lists, lot matches, P&L and status. Preserve `strategyId`, `tags`, `notes`,
-   and linked journal entries.
-4. If no trade exists with this key → **create** a new trade.
-5. If an existing trade's key is no longer produced by the walk → **flag for
-   manual review** (don't delete — the user may have notes on it).
-
-### 4.6 Expiry Without Exit
-
-Options that expire worthless (or are exercised/assigned) don't have an exit
-fill in the tradebook.
-
-**Rule:** After expiry date passes, if a trade is still OPEN:
-1. Mark status as `"EXPIRED"`.
-2. Create a synthetic lot match with `exitPriceInPaise = 0` (for long options
-   expiring worthless) or flag for manual entry (for short options, where
-   assignment is possible).
-3. The user can override the synthetic exit with actual settlement data.
-
-> **TODO:** Verify how Zerodha reports expired/exercised options in the
-> tradebook. They may appear as separate entries.
+### 4.4 P&L source
+- Trade gross P&L = sum of its lot matches. Daily P&L = lot matches grouped by
+  exitedAt in Asia/Kolkata. Averages are for display only.
 
 ---
 
 ## 5. Charges Calculation (Indian F&O Markets)
 
-### 5.1 Versioned Rate Config
+### 5.1 Versioned Rate Table
 
-Rates change. The rate config is an array of rate sets, each with an
-`effectiveFrom` date. The engine selects the correct rate set based on the
-execution date.
+Rates change across regulatory periods. The engine selects the applicable rate set based on `executionDate >= effectiveFrom`:
 
-```
-rateConfig = [
-  { effectiveFrom: "2026-04-01", rates: { ... } },  // Current
-  { effectiveFrom: "2024-04-01", rates: { ... } },  // Previous
-  // ... older sets as needed
-]
-```
+| Effective From | Instrument | Side | STT Rate | STT Rounding |
+|----------------|------------|------|----------|--------------|
+| **2026-04-01** | Futures    | SELL | 0.05% of turnover | Nearest rupee (100 paise) |
+| **2026-04-01** | Options    | SELL | 0.15% of premium  | Nearest rupee (100 paise) |
+| **2024-04-01** | Futures    | SELL | 0.02% of turnover | Nearest rupee (100 paise) |
+| **2024-04-01** | Options    | SELL | 0.10% of premium  | Nearest rupee (100 paise) |
 
-The engine picks `rateConfig.find(r => executionDate >= r.effectiveFrom)`,
-sorted newest-first.
+*(Note: STT rounds to the nearest rupee; verify against a contract note. Other charges like exchange txn, SEBI, and stamp duty will be added with versioned rates once confirmed).*
 
-This config lives in `server/src/services/charges/rateConfig.js`.
+### 5.2 Charge Calculation Rules
+- **Brokerage:** Charged per `orderId` (e.g., Zerodha ₹20 per executed order, not per fill).
+- **Other charges:** Computed per execution fill (turnover-based STT, exchange txn, SEBI, stamp duty, GST).
 
-### 5.2 Charge Components (effective 2026-04-01)
-
-| Charge         | Futures                | Options                    | Rounding           |
-|----------------|------------------------|----------------------------|---------------------|
-| Brokerage      | ₹20/executed order     | ₹20/executed order         | To nearest paise    |
-| STT            | 0.05% (sell side)      | 0.15% of premium (sell, on shorted options) | **Nearest rupee** (100 paise) |
-| Exchange txn   | **TODO: verify from contract note** | **TODO: verify from contract note** | **TODO** |
-| SEBI charges   | ₹10/crore              | ₹10/crore                  | **TODO**            |
-| Stamp duty     | 0.002% (buy side)      | 0.003% (buy side)          | **TODO**            |
-| GST            | 18% on (brokerage + exchange txn + SEBI charges) | same | **TODO**  |
-
-> **IMPORTANT:** Exchange transaction charges, SEBI charges, stamp duty rates,
-> and their rounding rules are marked TODO. Do NOT use rates from SEO
-> "brokerage calculator" sites — they contradict each other and are often stale.
->
-> **Authoritative sources only:**
-> - Your own Zerodha contract note (Settings → Contract Notes in Console)
-> - [Zerodha charges page](https://zerodha.com/charges)
-> - [NSE circulars](https://www.nseindia.com/regulations/circulars)
->
-> Fill in TODO rates by comparing against a real contract note before Phase 3
-> is marked complete.
-
-### 5.3 Previous Rate Set (before 2026-04-01)
-
-| Charge         | Futures                | Options                    |
-|----------------|------------------------|----------------------------|
-| STT            | 0.02% (sell side)      | 0.1% of premium (sell)     |
-
-Other charges: **TODO** — verify from a pre-April-2026 contract note.
+### 5.3 Charge Breakdown (per orderId & execution)
+- Brokerage per `orderId`, other charges per execution.
+- Sum total charges at the trade level from all its executions and attributed order brokerage.
 
 ### 5.4 Brokerage: Per Order, Not Per Fill
 

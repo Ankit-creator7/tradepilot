@@ -30,6 +30,8 @@
 - 2026-10-13: Standardized commercial rounding (`roundHalfAwayFromZero`) and added LF gitattributes.
 - 2026-10-13: Scoped v1 strictly to NSE F&O (NFO segment).
 - 2026-10-13: Implemented Phase 1 Auth + DB with dual token transport (HTTP-only cookies & Bearer headers), bcryptjs hashing, User model, Zod validation, and React authentication pages.
+- 2026-10-13: Position-walk matching with lot-match records; trades upserted by deterministic key.
+- 2026-10-13: Charges rates versioned by effectiveFrom; STT rounds to the nearest rupee (verify against a contract note); brokerage per order.
 
 ## Last Handoff
 - **Done:** Phase 1 — User model, JWT auth service, requireAuth middleware, 18 automated tests passing, React AuthContext, Login & Register views.
