@@ -1,0 +1,57 @@
+import { describe, it, expect, vi } from 'vitest';
+import request from 'supertest';
+import app from '../index.js';
+import * as authService from '../services/authService.js';
+import * as importService from '../services/executionImportService.js';
+import User from '../models/User.js';
+
+describe('Executions API Routes', () => {
+  const dummyUser = {
+    _id: '507f1f77bcf86cd799439011',
+    email: 'trader@example.com',
+    name: 'Test Trader',
+    toSafeObject() {
+      return { id: this._id, email: this.email, name: this.name };
+    },
+  };
+
+  const validToken = authService.generateToken(dummyUser);
+
+  it('rejects unauthenticated import with 401', async () => {
+    const res = await request(app).post('/api/executions/import');
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 400 when file is missing in authenticated request', async () => {
+    vi.spyOn(User, 'findById').mockResolvedValue(dummyUser);
+
+    const res = await request(app)
+      .post('/api/executions/import')
+      .set('Authorization', `Bearer ${validToken}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toMatch(/No file uploaded/i);
+  });
+
+  it('successfully processes upload and returns deduplicated count', async () => {
+    vi.spyOn(User, 'findById').mockResolvedValue(dummyUser);
+    vi.spyOn(importService, 'importExecutionsService').mockResolvedValue({
+      success: true,
+      importBatchId: 'test-batch-1',
+      totalParsed: 50,
+      importedCount: 50,
+      skippedCount: 0,
+      reportSummary: { totalChargesPaise: 164186, realisedPnlPaise: -113625 },
+      errors: [],
+    });
+
+    const res = await request(app)
+      .post('/api/executions/import')
+      .set('Authorization', `Bearer ${validToken}`)
+      .attach('file', Buffer.from('Scrip Name,Quantity\nNIFTY,65'), 'groww.csv');
+
+    expect(res.status).toBe(200);
+    expect(res.body.result.importedCount).toBe(50);
+    expect(res.body.result.reportSummary.realisedPnlPaise).toBe(-113625);
+  });
+});

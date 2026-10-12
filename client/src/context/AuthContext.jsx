@@ -18,8 +18,13 @@ export function AuthProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
       });
       if (res.ok) {
-        const data = await res.json();
-        setUser(data.user);
+        const text = await res.text();
+        if (text) {
+          const data = JSON.parse(text);
+          setUser(data.user);
+        } else {
+          setUser(null);
+        }
       } else {
         setUser(null);
       }
@@ -33,40 +38,68 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     setError(null);
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-    const data = await res.json();
-    if (!res.ok) {
-      const errMsg = data.error?.message || 'Login failed';
-      setError(errMsg);
-      throw new Error(errMsg);
+      const text = await res.text();
+      let data;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (e) {
+        throw new Error(
+          `Backend server returned non-JSON response (${res.status}). Ensure the server is running on port 5000.`,
+        );
+      }
+
+      if (!res.ok) {
+        const errMsg = data.error?.message || 'Login failed';
+        setError(errMsg);
+        throw new Error(errMsg);
+      }
+
+      setUser(data.user);
+      return data.user;
+    } catch (err) {
+      setError(err.message);
+      throw err;
     }
-
-    setUser(data.user);
-    return data.user;
   }
 
   async function register(userData) {
     setError(null);
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userData),
-    });
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+      });
 
-    const data = await res.json();
-    if (!res.ok) {
-      const errMsg = data.error?.message || 'Registration failed';
-      setError(errMsg);
-      throw new Error(errMsg);
+      const text = await res.text();
+      let data;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (e) {
+        throw new Error(
+          `Backend server returned non-JSON response (${res.status}). Ensure the server is running on port 5000.`,
+        );
+      }
+
+      if (!res.ok) {
+        const errMsg = data.error?.message || 'Registration failed';
+        setError(errMsg);
+        throw new Error(errMsg);
+      }
+
+      setUser(data.user);
+      return data.user;
+    } catch (err) {
+      setError(err.message);
+      throw err;
     }
-
-    setUser(data.user);
-    return data.user;
   }
 
   async function logout() {
