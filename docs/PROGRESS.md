@@ -8,7 +8,7 @@
 - No real broker data in the repo, ever. Only synthetic CSVs in `sample-data/`.
 
 ## Phase Status
-- [ ] 0 — Foundation (scaffold, docs, env setup)
+- [x] 0 — Foundation (scaffold, docs, env setup)
 - [ ] 1 — Auth + DB (user model, JWT, login/register)
 - [ ] 2 — CSV Import (broker report parsing, validation, idempotency)
 - [ ] 3 — Matching + Charges + P&L (fill matching, Indian charges engine, realized P&L)
@@ -25,6 +25,6 @@
 - 2026-10-12: AI explains deterministic results, never computes P&L itself.
 
 ## Last Handoff
-- **Done:** Repo created, .gitignore configured, PROGRESS.md written.
-- **Next:** Phase 0 — Scaffold monorepo (client + server), write BUSINESS_RULES.md.
-- **Blocked on:** Nothing.
+- **Done:** Phase 0 — Repo scaffolded, BUSINESS_RULES.md written, both client and server verified.
+- **Next:** Phase 1 — Auth + DB (User model, JWT auth, login/register routes and UI).
+- **Blocked on:** Which broker to target for CSV import (determines Phase 2 parser).
