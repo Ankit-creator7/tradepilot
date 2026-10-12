@@ -32,8 +32,9 @@
 - 2026-10-13: Implemented Phase 1 Auth + DB with dual token transport (HTTP-only cookies & Bearer headers), bcryptjs hashing, User model, Zod validation, and React authentication pages.
 - 2026-10-13: Position-walk matching with lot-match records; trades upserted by deterministic key.
 - 2026-10-13: Charges rates versioned by effectiveFrom; STT rounds to the nearest rupee (verify against a contract note); brokerage per order.
+- 2026-10-13: Groww export targets XLSX via exceljs; fallback dedup key hash(orderId + timestamp + side + qty + price) for order-level reports without tradeId.
 
 ## Last Handoff
 - **Done:** Phase 1 — User model, JWT auth service, requireAuth middleware, 18 automated tests passing, React AuthContext, Login & Register views.
-- **Next:** Phase 2 — CSV Import (Zerodha tradebook parser, symbol decomposition, validation, idempotency, synthetic sample generator).
-- **Blocked on:** Sample tradebook CSV headers (using Zerodha format).
+- **Next:** Phase 2 — Inspect Groww exports (Order history XLSX vs F&O P&L report) and build `exceljs`-based parser with fallback dedup.
+- **Blocked on:** Column layout of Groww Order History XLSX and/or F&O P&L report.

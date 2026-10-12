@@ -12,7 +12,7 @@
 ### 0.1 In Scope (v1)
 
 - **F&O only:** Futures and Options on NSE (NFO segment).
-- Zerodha tradebook CSV import.
+- Broker report imports: **Groww** (Order history XLSX / F&O P&L report) and Zerodha tradebook.
 - FIFO position-walk matching with lot-level P&L.
 - Versioned Indian charges engine (STT, exchange txn, SEBI, stamp duty, GST).
 - Trade journal with notes, screenshots, strategy tagging.
@@ -27,8 +27,6 @@
 - Stock/trade candidate scanner.
 - Live market data streaming.
 - Automated order placement.
-- Multi-broker support beyond Zerodha (architecture supports it, but only
-  Zerodha parser is built and tested in v1).
 - Mobile app.
 
 ---
@@ -41,11 +39,12 @@
 |------------------|-----------|----------------------------------------------------------|
 | `_id`            | ObjectId  | Mongo auto-generated                                     |
 | `userId`         | ObjectId  | Owner reference                                          |
-| `broker`         | String    | `"zerodha"` (v1). Extensible to others later.            |
+| `broker`         | String    | `"groww"` or `"zerodha"`. Extensible to others.          |
 | `orderId`        | String    | Broker's order ID (for dedup + brokerage grouping)       |
-| `tradeId`        | String    | Broker's trade ID (for dedup)                            |
+| `tradeId`        | String?   | Broker trade ID (if provided). Optional for order-level reports like Groww. |
+| `dedupHash`      | String    | `hash(userId + broker + orderId + (tradeId || executedAt + side + quantity + priceInPaise))` |
 | `symbol`         | String    | Underlying symbol, e.g. `"NIFTY"`, `"BANKNIFTY"`        |
-| `rawSymbol`      | String    | Original symbol from CSV before parsing (e.g. `"NIFTY2560523500CE"`) |
+| `rawSymbol`      | String    | Original symbol from report before parsing (e.g. `"NIFTY2560523500CE"`) |
 | `exchange`       | String    | `"NFO"` for v1. (`"NSE"`, `"BSE"`, `"BFO"`, `"MCX"` reserved) |
 | `segment`        | String    | `"FUT"`, `"CE"`, `"PE"`                                 |
 | `expiry`         | Date      | Required for all F&O. Stored as UTC midnight.            |
@@ -53,9 +52,9 @@
 | `side`           | String    | `"BUY"` or `"SELL"`                                      |
 | `quantity`       | Integer   | Always positive                                          |
 | `priceInPaise`   | Integer   | Execution price × 100                                    |
-| `executedAt`     | Date      | **Stored in UTC.** Parsed from broker's trade_date + trade_time in IST. |
+| `executedAt`     | Date      | **Stored in UTC.** Parsed from broker timestamp in IST.  |
 | `importBatchId`  | String    | UUID of the import, for dedup and rollback               |
-| `rawRow`         | Object    | Original CSV row as key-value pairs                      |
+| `rawRow`         | Object    | Original row as key-value pairs                          |
 | `createdAt`      | Date      | When this record was created                             |
 
 ### 1.2 Lot Match (a single FIFO pairing)
@@ -334,55 +333,52 @@ day. Each lot's P&L goes to the day its exit fill occurred.
 
 ---
 
-## 7. CSV Import Rules
+## 7. Broker Report Import Rules (CSV / XLSX)
 
-### 7.1 Idempotency
+### 7.1 Idempotency & Deduplication
 
-Every import creates a unique `importBatchId` (UUID v4). Before inserting:
+Every import creates a unique `importBatchId` (UUID v4). Each execution calculates a `dedupHash`:
+- **When `tradeId` is present:** `dedupHash = hash(userId + broker + orderId + tradeId)`
+- **When `tradeId` is absent (e.g. Groww order-level report):**
+  `dedupHash = hash(userId + broker + orderId + executedAt + side + quantity + priceInPaise)`
 
-1. Check for existing executions with the same `userId` + `broker` + `orderId` + `tradeId`.
+Before inserting:
+1. Check for existing executions with the same `dedupHash`.
 2. If an exact duplicate exists → **skip** silently.
-3. If a partial match exists (same orderId, different fields) → **flag for review**.
+3. If a partial match exists (same `orderId`, conflicting fields) → **flag for review**.
 
-### 7.2 Zerodha Tradebook Format
+### 7.2 Groww Report Ingestion (XLSX)
 
-> **TODO:** The exact column headers must be verified against a real Zerodha
-> tradebook CSV export. The columns below are a best guess.
->
-> **Known:** Zerodha does NOT have separate `expiry_date`, `strike_price`, or
-> `option_type` columns. The F&O contract details are encoded in the `symbol`
-> string (e.g., `"NIFTY2560523500CE"`). The importer must parse this string.
+- **File format:** XLSX.
+- **Parser engine:** Use `exceljs` (do NOT use npm `xlsx`/SheetJS due to unmaintained releases and known CVEs).
+- **Two candidate reports:**
+  1. **Order history XLSX:** `Profile → Reports → Transaction report → Order history`. Likely order-level with average executed price and no `tradeId`. Uses the fallback `dedupHash`.
+  2. **F&O P&L report:** `Reports → F&O P&L dashboard`. Shows order-level breakdowns and potentially matched trades and charges.
+- **Inspection required:** Inspect the column layout of both real files before finalizing the parser schema.
 
-**Expected columns (to be verified):**
+### 7.3 Zerodha Tradebook Format (CSV)
 
+> **TODO:** Verified against real tradebook CSV export.
+> Contract details are encoded in the `symbol` string (e.g. `"NIFTY2560523500CE"`).
+
+Expected columns:
 ```
 trade_id, order_id, symbol, exchange, segment, trade_type,
 quantity, price, trade_date, trade_time, order_execution_time
 ```
 
-**Symbol parsing for F&O:**
+### 7.4 Parser Architecture
 
-The importer must extract from the symbol string:
-- Underlying name (e.g., `"NIFTY"`)
-- Expiry date (encoded in the symbol)
-- Strike price (for options)
-- Option type: `"CE"` or `"PE"` (suffix for options)
-- `"FUT"` suffix for futures
+Each broker gets a dedicated parser under `services/importers/`:
+- `services/importers/growwParser.js` (using `exceljs`)
+- `services/importers/zerodhaParser.js` (using streaming CSV parser)
 
-> **TODO:** Document the exact symbol format with examples after checking
-> a real tradebook export. Common patterns:
-> - Futures: `NIFTY26JUNFUT` or `NIFTY2662526500FUT`
-> - Options: `NIFTY2560523500CE`
-
-### 7.3 Parser Architecture
-
-Each broker gets its own parser in `services/importers/`. The parser:
-1. Validates the CSV headers.
-2. Maps broker-specific column names to our execution schema.
-3. Parses the symbol string to extract F&O details.
-4. Converts prices to integer paise.
-5. Converts IST timestamps to UTC.
-6. Returns `{ valid: Execution[], skipped: DuplicateInfo[], errors: ParseError[] }`.
+The parser:
+1. Validates file extension and header row.
+2. Extracts F&O contract details (underlying, expiry, strike, segment) from symbol strings or columns.
+3. Normalizes prices into integer paise and timestamps into UTC.
+4. Computes `dedupHash`.
+5. Returns `{ valid: Execution[], skipped: DuplicateInfo[], errors: ParseError[] }`.
 
 ### 7.4 Validation
 
@@ -500,12 +496,14 @@ These are computed from trade data, never from AI guesses:
 
 ## 13. Open Questions / TODOs
 
-- [ ] Get a real Zerodha tradebook CSV and document exact column headers (§7.2)
-- [ ] Parse Zerodha F&O symbol format with test cases (§7.2)
+- [ ] Inspect Groww Order History XLSX export columns and granularity (§7.2)
+- [ ] Inspect Groww F&O P&L dashboard report for pre-matched trades and charge breakdowns (§7.2)
+- [ ] Get a real Zerodha tradebook CSV and document exact column headers (§7.3)
+- [ ] Parse Zerodha F&O symbol format with test cases (§7.3)
 - [ ] Verify exchange transaction charge rate from a contract note (§5.2)
 - [ ] Verify SEBI charge rate and rounding from a contract note (§5.2)
 - [ ] Verify stamp duty rate and rounding from a contract note (§5.2)
 - [ ] Verify GST rounding from a contract note (§5.2)
-- [ ] Document how Zerodha reports expired/exercised options (§4.6)
-- [ ] Verify STT rounding rule: nearest rupee per contract note (§5.2)
-- [ ] Add pre-April-2026 charge rates verified from old contract notes (§5.3)
+- [ ] Document how brokers report expired/exercised options (§4.2)
+- [ ] Verify STT rounding rule: nearest rupee per contract note (§5.1)
+- [ ] Add pre-April-2026 charge rates verified from old contract notes (§5.1)
