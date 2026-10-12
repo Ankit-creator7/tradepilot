@@ -3,8 +3,10 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config/env.js';
+import { connectDB } from './config/db.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import healthRouter from './routes/health.js';
+import authRouter from './routes/auth.js';
 
 const app = express();
 
@@ -16,12 +18,17 @@ app.use(cookieParser());
 
 // Routes
 app.use('/api/health', healthRouter);
+app.use('/api/auth', authRouter);
 
 // Error handler (must be last)
 app.use(errorHandler);
 
 // Start server (skip in test environment)
 if (process.env.NODE_ENV !== 'test') {
+  connectDB().catch((err) => {
+    console.error('Failed to connect to MongoDB on startup:', err);
+  });
+
   app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
   });

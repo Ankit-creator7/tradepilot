@@ -9,7 +9,7 @@
 
 ## Phase Status
 - [x] 0 — Foundation (scaffold, docs, env setup)
-- [ ] 1 — Auth + DB (user model, JWT, login/register)
+- [x] 1 — Auth + DB (user model, JWT, login/register)
 - [ ] 2 — CSV Import (broker report parsing, validation, idempotency)
 - [ ] 3 — Matching + Charges + P&L (fill matching, Indian charges engine, realized P&L)
 - [ ] 4 — Journal UI (trade list, notes, screenshots, filters)
@@ -29,8 +29,9 @@
 - 2026-10-13: Brokerage computed per orderId rather than per fill.
 - 2026-10-13: Standardized commercial rounding (`roundHalfAwayFromZero`) and added LF gitattributes.
 - 2026-10-13: Scoped v1 strictly to NSE F&O (NFO segment).
+- 2026-10-13: Implemented Phase 1 Auth + DB with dual token transport (HTTP-only cookies & Bearer headers), bcryptjs hashing, User model, Zod validation, and React authentication pages.
 
 ## Last Handoff
-- **Done:** Phase 0 — Repo scaffolded, BUSINESS_RULES.md thoroughly revised & verified, rounding utility implemented & tested.
-- **Next:** Phase 1 — Auth + DB (User model, JWT auth, login/register routes and UI).
-- **Blocked on:** Which broker to target for CSV import (Zerodha assumed default).
+- **Done:** Phase 1 — User model, JWT auth service, requireAuth middleware, 18 automated tests passing, React AuthContext, Login & Register views.
+- **Next:** Phase 2 — CSV Import (Zerodha tradebook parser, symbol decomposition, validation, idempotency, synthetic sample generator).
+- **Blocked on:** Sample tradebook CSV headers (using Zerodha format).
