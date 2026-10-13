@@ -17,7 +17,7 @@ const tradeSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: ['OPEN', 'CLOSED', 'EXPIRED'],
+      enum: ['PLANNED', 'OPEN', 'CLOSED', 'EXPIRED'],
       default: 'OPEN',
       index: true,
     },
@@ -96,6 +96,14 @@ const tradeSchema = new mongoose.Schema(
       type: Number,
       default: 0, // Brokerage + STT + Txn + GST
     },
+    chargesBreakdown: {
+      brokeragePaise: { type: Number, default: 0 },
+      sttPaise: { type: Number, default: 0 },
+      exchangeTxnPaise: { type: Number, default: 0 },
+      sebiPaise: { type: Number, default: 0 },
+      stampDutyPaise: { type: Number, default: 0 },
+      gstPaise: { type: Number, default: 0 },
+    },
     netPnlPaise: {
       type: Number,
       default: 0, // grossPnlPaise - chargesPaise
@@ -114,6 +122,26 @@ const tradeSchema = new mongoose.Schema(
     notes: {
       type: String,
       default: '',
+    },
+    tradePlan: {
+      type: String, // What was my plan / thesis to enter this trade
+      default: '',
+    },
+    plannedEntryPaise: {
+      type: Number, // Planned entry price in paise
+      default: null,
+    },
+    stopLossPaise: {
+      type: Number, // Planned stop loss in paise
+      default: null,
+    },
+    targetPaise: {
+      type: Number, // Planned target in paise
+      default: null,
+    },
+    isManual: {
+      type: Boolean, // True if manually entered/planned
+      default: false,
     },
     enteredAt: {
       type: Date,

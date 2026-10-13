@@ -13,20 +13,27 @@ const COMMON_TAGS = [
   'CPR Support/Resistance',
 ];
 
-export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade }) {
+export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade, onDeleteTrade }) {
   if (!isOpen || !trade) return null;
 
   const [notes, setNotes] = useState(trade.notes || '');
+  const [tradePlan, setTradePlan] = useState(trade.tradePlan || '');
+  const [exitPriceInput, setExitPriceInput] = useState(
+    trade.avgExitPaise ? (trade.avgExitPaise / 100).toFixed(2) : ''
+  );
   const [tags, setTags] = useState(trade.tags || []);
   const [strategyId, setStrategyId] = useState(trade.strategyId?._id || trade.strategyId || '');
   const [strategies, setStrategies] = useState([]);
   const [newStrategyName, setNewStrategyName] = useState('');
   const [isCreatingStrategy, setIsCreatingStrategy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
     setNotes(trade.notes || '');
+    setTradePlan(trade.tradePlan || '');
+    setExitPriceInput(trade.avgExitPaise ? (trade.avgExitPaise / 100).toFixed(2) : '');
     setTags(trade.tags || []);
     setStrategyId(trade.strategyId?._id || trade.strategyId || '');
     setSavedSuccess(false);
@@ -81,10 +88,15 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
     setSavedSuccess(false);
 
     try {
+      const payload = { notes, tags, strategyId, tradePlan };
+      if (exitPriceInput !== '' && !isNaN(Number(exitPriceInput))) {
+        payload.exitPrice = Number(exitPriceInput);
+      }
+
       const res = await fetch(`/api/trades/${trade._id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes, tags, strategyId }),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
@@ -98,6 +110,22 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
       console.error('Failed to update trade:', err);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`Are you sure you want to delete this trade (${trade.rawSymbol})?`)) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/trades/${trade._id}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (onDeleteTrade) onDeleteTrade(trade._id);
+        onClose();
+      }
+    } catch (err) {
+      console.error('Failed to delete trade:', err);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -178,6 +206,67 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
             </div>
           </div>
 
+          {/* Log Trade Exit / Complete Trade Card */}
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                  <span>⚡</span>
+                  {trade.status === 'CLOSED' ? 'Exit Execution Recorded' : 'Log Trade Exit & Realize P&L'}
+                </h4>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  {trade.status === 'CLOSED'
+                    ? 'This trade is closed. You can edit the exit price below to recalculate.'
+                    : 'Exited this position? Enter your exit price to calculate your realized P&L.'}
+                </p>
+              </div>
+              <span
+                className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  trade.status === 'CLOSED'
+                    ? 'bg-emerald-500/20 text-emerald-400'
+                    : 'bg-indigo-500/20 text-indigo-400'
+                }`}
+              >
+                {trade.status}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                  Exit Price (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  placeholder="e.g. 185.00"
+                  value={exitPriceInput}
+                  onChange={(e) => setExitPriceInput(e.target.value)}
+                  className="w-full rounded-xl border border-emerald-500/40 bg-gray-950 px-3 py-2 text-xs font-semibold text-white placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              {exitPriceInput && !isNaN(Number(exitPriceInput)) && (
+                <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-2.5 flex flex-col justify-center">
+                  <span className="text-[10px] text-gray-400 uppercase tracking-wider">Estimated P&L Preview</span>
+                  {(() => {
+                    const entryVal = trade.avgEntryPaise || trade.plannedEntryPaise || 0;
+                    const exitVal = Math.round(Number(exitPriceInput) * 100);
+                    const qty = trade.exitQty || trade.entryQty || 1;
+                    const isLong = trade.direction === 'LONG';
+                    const estGross = isLong ? (exitVal - entryVal) * qty : (entryVal - exitVal) * qty;
+                    const isProfit = estGross >= 0;
+                    return (
+                      <span className={`text-sm font-bold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {isProfit ? '+' : ''}{formatPaise(estGross)}
+                      </span>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Charges Itemized Breakdown */}
           <div className="rounded-xl border border-gray-800 bg-gray-950/60 p-4">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
@@ -193,6 +282,35 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
               <span className="text-gray-400">Total Regulatory Charges</span>
               <span className="font-semibold text-rose-400">{formatPaise(trade.chargesPaise)}</span>
             </div>
+
+            {/* Itemized Taxes & Fees */}
+            {trade.chargesBreakdown && (
+              <div className="my-2 py-1.5 border-b border-gray-800/40 space-y-1 text-[11px] text-gray-400 pl-2">
+                <div className="flex justify-between">
+                  <span>• Brokerage (Buy + Sell Orders)</span>
+                  <span className="text-gray-300">{formatPaise(trade.chargesBreakdown.brokeragePaise)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>• STT (Securities Transaction Tax on Sell)</span>
+                  <span className="text-gray-300">{formatPaise(trade.chargesBreakdown.sttPaise)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>• Exchange Txn Fee (NSE)</span>
+                  <span className="text-gray-300">{formatPaise(trade.chargesBreakdown.exchangeTxnPaise)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>• GST (18% on Brokerage & Txn)</span>
+                  <span className="text-gray-300">{formatPaise(trade.chargesBreakdown.gstPaise)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>• Stamp Duty & SEBI Turnover</span>
+                  <span className="text-gray-300">
+                    {formatPaise((trade.chargesBreakdown.stampDutyPaise || 0) + (trade.chargesBreakdown.sebiPaise || 0))}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-between text-xs pt-1.5 font-bold">
               <span className="text-gray-300">Net Realized P&L</span>
               <span className={trade.netPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}>
@@ -275,26 +393,86 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
             </div>
           </div>
 
-          {/* Journal Thesis & Notes */}
+          {/* Planned Risk Parameters (if set) */}
+          {(trade.plannedEntryPaise || trade.stopLossPaise || trade.targetPaise) && (
+            <div className="rounded-xl border border-gray-800 bg-gray-950/60 p-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+                Planned Risk Parameters
+              </h4>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <span className="text-gray-500 block text-[10px]">Planned Entry</span>
+                  <span className="font-semibold text-white">
+                    {trade.plannedEntryPaise ? formatPaise(trade.plannedEntryPaise) : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-gray-500 block text-[10px]">Stop Loss</span>
+                  <span className="font-semibold text-rose-400">
+                    {trade.stopLossPaise ? formatPaise(trade.stopLossPaise) : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-gray-500 block text-[10px]">Target</span>
+                  <span className="font-semibold text-emerald-400">
+                    {trade.targetPaise ? formatPaise(trade.targetPaise) : '—'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Pre-Trade Plan & Setup Thesis */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
-              Trade Notes & Thesis
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              Pre-Trade Plan & Setup Thesis
             </label>
+            <p className="text-[10px] text-gray-500 mb-1.5">
+              What was your plan to enter this trade? Why this setup and trigger?
+            </p>
             <textarea
-              rows="4"
+              rows="3"
+              value={tradePlan}
+              onChange={(e) => setTradePlan(e.target.value)}
+              placeholder="e.g. 15m breakout above day high, waiting for pullback to CPR. Target 1:2.5, strict SL below swing low."
+              className="w-full rounded-xl border border-gray-800 bg-gray-950 p-3 text-xs text-gray-100 placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          {/* Post-Trade Execution Review & Notes */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              Post-Trade Execution Review
+            </label>
+            <p className="text-[10px] text-gray-500 mb-1.5">
+              Did you follow your plan? What went right or wrong during execution?
+            </p>
+            <textarea
+              rows="3"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="What was your setup? Why did you enter and exit? Did you follow your risk management plan?"
+              placeholder="e.g. Followed plan, stayed patient through chop, trailed SL according to rules."
               className="w-full rounded-xl border border-gray-800 bg-gray-950 p-3 text-xs text-gray-100 placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between border-t border-gray-800 px-6 py-4 bg-gray-950/40">
-          <div>
+        <div className="flex items-center justify-between border-t border-gray-800 px-6 py-4 bg-gray-950/60">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-400 hover:bg-rose-500/20 transition flex items-center gap-1.5"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              {deleting ? 'Deleting...' : 'Delete Trade'}
+            </button>
             {savedSuccess && (
-              <span className="text-xs text-emerald-400 font-medium">✓ Notes and tags saved</span>
+              <span className="text-xs text-emerald-400 font-medium">✓ Changes saved</span>
             )}
           </div>
           <div className="flex gap-2">
@@ -311,7 +489,7 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
               onClick={handleSave}
               className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save Notes'}
+              {saving ? 'Saving...' : (exitPriceInput && trade.status !== 'CLOSED' ? 'Save & Close Trade' : 'Save Changes')}
             </button>
           </div>
         </div>

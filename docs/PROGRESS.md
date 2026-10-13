@@ -13,7 +13,7 @@
 - [x] 2 — CSV Import (broker report parsing, validation, idempotency)
 - [x] 3 — Matching + Charges + P&L (fill matching, Indian charges engine, realized P&L)
 - [x] 4 — Journal UI (trade list, notes, screenshots, filters)
-- [ ] 5 — Analytics (strategy-wise stats, behavioral metrics, charts)
+- [x] 5 — Analytics (strategy-wise stats, behavioral metrics, charts)
 - [ ] 6 — AI Features (tool-calling, NL queries, weekly review)
 - [ ] 7 — Multi-leg Detection (stretch goal)
 - [ ] 8 — Deploy + README (production deploy, demo account, docs)
@@ -36,8 +36,9 @@
 - 2026-10-13: Phase 2 complete. Implemented Groww F&O P&L parser with Scrip decomposition, verified exact rupee match against user report (-₹1,136.25 P&L, ₹1,641.86 charges), added Execution Mongoose model with dedupHash, upload endpoint with multer, and React FileUploadModal with live ingestion table.
 - 2026-10-13: Phase 3 complete. Implemented Trade & LotMatch models, signed position-walk FIFO matcher, versioned Indian F&O charges engine, persistent local database fallback (.data/db), and dashboard table with win/loss metrics and trade lifecycles.
 - 2026-10-13: Phase 4 complete. Implemented Strategy model & routes (/api/strategies), PATCH /api/trades/:id for journal annotations, TradeDetailModal with psychology & rule badges, strategy setup creator, multiline thesis editor, and dashboard Win/Loss filters with notes indicators.
+- 2026-10-13: Phase 5 complete. Implemented analytics engine (Profit Factor, Max Drawdown, Expectancy, Win Rate in integer paise), Recharts visual charts (Cumulative Net Equity Curve AreaChart, Multi-timeframe Realized P&L BarChart with Daily/Weekly/Monthly/Yearly granularity), manual trade & pre-trade planning creator (+ Log Trade) with PLANNED/OPEN/CLOSED lifecycles, exit price logging with exact versioned Indian regulatory charges & contract note breakdown, DELETE /api/trades/:id route, and senior SDE terminal UI overhaul with Plus Jakarta Sans and JetBrains Mono tabular figures.
 
 ## Last Handoff
-- **Done:** Phase 4 — Journal UI with TradeDetailModal, strategy setup selector, rule & psychology badges, trade notes editor, and win/loss filters.
-- **Next:** Phase 5 — Analytics (Strategy-wise performance, win rates, profit factor, drawdown, behavioral metrics, and interactive charts).
+- **Done:** Phase 5 — Performance Analytics & Multi-Timeframe Charts, Manual Trade & Plan Creator, Exit Logging with Indian Charges Engine, Full Trade CRUD, Institutional Terminal UI.
+- **Next:** Phase 6 — AI Features (Deterministic tool-calling pattern, Natural Language trade database queries, Post-mortem weekly & monthly review of strengths and unforced errors based on fed data).
 - **Blocked on:** None.
