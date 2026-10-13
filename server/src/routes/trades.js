@@ -67,6 +67,7 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     })
       .populate('entryExecutions')
       .populate('exitExecutions')
+      .populate('strategyId')
       .lean();
 
     if (!trade) {
@@ -78,6 +79,37 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     res.status(200).json({
       trade,
       lotMatches,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/trades/:id - Update notes, tags, or strategy on a trade
+router.patch('/:id', requireAuth, async (req, res, next) => {
+  try {
+    const { notes, tags, strategyId } = req.body;
+    const updateData = {};
+
+    if (notes !== undefined) updateData.notes = notes;
+    if (tags !== undefined) updateData.tags = tags;
+    if (strategyId !== undefined) updateData.strategyId = strategyId || null;
+
+    const trade = await Trade.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      { $set: updateData },
+      { new: true },
+    )
+      .populate('strategyId')
+      .lean();
+
+    if (!trade) {
+      return res.status(404).json({ error: { message: 'Trade not found' } });
+    }
+
+    res.status(200).json({
+      message: 'Trade updated successfully',
+      trade,
     });
   } catch (err) {
     next(err);

@@ -9,6 +9,7 @@ import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import executionRouter from './routes/executions.js';
 import tradeRouter from './routes/trades.js';
+import strategyRouter from './routes/strategies.js';
 
 const app = express();
 
@@ -23,6 +24,7 @@ app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/executions', executionRouter);
 app.use('/api/trades', tradeRouter);
+app.use('/api/strategies', strategyRouter);
 
 // Error handler (must be last)
 app.use(errorHandler);
