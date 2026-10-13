@@ -7,6 +7,7 @@ import FileUploadModal from './components/FileUploadModal';
 import TradeDetailModal from './components/TradeDetailModal';
 import CreateTradeModal from './components/CreateTradeModal';
 import AnalyticsDashboard from './components/AnalyticsDashboard';
+import AiAssistant from './components/AiAssistant';
 
 function Dashboard() {
   const { user, logout, loading } = useAuth();
@@ -311,6 +312,20 @@ function Dashboard() {
               </button>
 
               <button
+                onClick={() => setActiveTab('ai')}
+                className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'ai'
+                    ? 'bg-purple-600 text-white shadow-sm shadow-purple-600/20'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-purple-400/20 text-[9px] font-bold text-purple-300">
+                  AI
+                </span>
+                <span>AI Journal Coach</span>
+              </button>
+
+              <button
                 onClick={() => setActiveTab('executions')}
                 className={`flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                   activeTab === 'executions'
@@ -353,6 +368,9 @@ function Dashboard() {
 
           {/* Tab Content 1: Analytics Dashboard */}
           {activeTab === 'analytics' && <AnalyticsDashboard analytics={analytics} />}
+
+          {/* Tab Content 2: AI Journal Coach & Diagnostic Audit */}
+          {activeTab === 'ai' && <AiAssistant />}
 
           {/* Tab Content 2: Professional Trade Journal Table */}
           {activeTab === 'journal' && (
