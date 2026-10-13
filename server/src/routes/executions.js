@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { importExecutionsService } from '../services/executionImportService.js';
+import { matchUserExecutionsService } from '../services/matchingService.js';
 import Execution from '../models/Execution.js';
 
 const upload = multer({
@@ -11,7 +12,7 @@ const upload = multer({
 
 const router = Router();
 
-// POST /api/executions/import - Upload and process broker report
+// POST /api/executions/import - Upload broker report and auto-run position walk matching
 router.post('/import', requireAuth, upload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) {
@@ -28,9 +29,15 @@ router.post('/import', requireAuth, upload.single('file'), async (req, res, next
       filename: req.file.originalname,
     });
 
+    // Auto-trigger position walk matching on newly inserted or all fills
+    const matchResult = await matchUserExecutionsService(req.user.id);
+
     res.status(200).json({
-      message: `Processed ${result.totalParsed} executions: ${result.importedCount} new, ${result.skippedCount} skipped (duplicates).`,
-      result,
+      message: `Processed ${result.totalParsed} executions: ${result.importedCount} new, ${result.skippedCount} skipped. Position walk matched ${matchResult.tradesCreated + matchResult.tradesUpdated} trades.`,
+      result: {
+        ...result,
+        matchResult,
+      },
     });
   } catch (err) {
     next(err);

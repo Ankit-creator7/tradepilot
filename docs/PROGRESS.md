@@ -11,7 +11,7 @@
 - [x] 0 — Foundation (scaffold, docs, env setup)
 - [x] 1 — Auth + DB (user model, JWT, login/register)
 - [x] 2 — CSV Import (broker report parsing, validation, idempotency)
-- [ ] 3 — Matching + Charges + P&L (fill matching, Indian charges engine, realized P&L)
+- [x] 3 — Matching + Charges + P&L (fill matching, Indian charges engine, realized P&L)
 - [ ] 4 — Journal UI (trade list, notes, screenshots, filters)
 - [ ] 5 — Analytics (strategy-wise stats, behavioral metrics, charts)
 - [ ] 6 — AI Features (tool-calling, NL queries, weekly review)
@@ -34,8 +34,9 @@
 - 2026-10-13: Charges rates versioned by effectiveFrom; STT rounds to the nearest rupee (verify against a contract note); brokerage per order.
 - 2026-10-13: Groww export targets XLSX via exceljs; fallback dedup key hash(orderId + timestamp + side + qty + price) for order-level reports without tradeId.
 - 2026-10-13: Phase 2 complete. Implemented Groww F&O P&L parser with Scrip decomposition, verified exact rupee match against user report (-₹1,136.25 P&L, ₹1,641.86 charges), added Execution Mongoose model with dedupHash, upload endpoint with multer, and React FileUploadModal with live ingestion table.
+- 2026-10-13: Phase 3 complete. Implemented Trade & LotMatch models, signed position-walk FIFO matcher, versioned Indian F&O charges engine, persistent local database fallback (.data/db), and dashboard table with win/loss metrics and trade lifecycles.
 
 ## Last Handoff
-- **Done:** Phase 2 — Verified Groww F&O P&L ingestion matching real broker report to the paise, Execution model, deduplication, FileUploadModal, and authenticated dashboard table.
-- **Next:** Phase 3 — Matching Engine + Charges Engine + Lot-level Realized P&L walk.
+- **Done:** Phase 3 — Matching engine, LotMatch pairings, Trade model, versioned charges engine, persistent database storage, and matched trades UI table.
+- **Next:** Phase 4 — Journal UI (Trade detail drawer/modal, entry thesis, notes editor, rule checklist, and strategy tags).
 - **Blocked on:** None.

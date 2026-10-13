@@ -148,6 +148,9 @@ vite.config.ts.timestamp-*
 # Turbo Repo
 .turbo
 
+# Local persistent database
+.data/
+
 # Never commit trading data
 data/
 *.csv

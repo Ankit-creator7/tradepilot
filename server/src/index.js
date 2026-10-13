@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import healthRouter from './routes/health.js';
 import authRouter from './routes/auth.js';
 import executionRouter from './routes/executions.js';
+import tradeRouter from './routes/trades.js';
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.use(cookieParser());
 app.use('/api/health', healthRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/executions', executionRouter);
+app.use('/api/trades', tradeRouter);
 
 // Error handler (must be last)
 app.use(errorHandler);

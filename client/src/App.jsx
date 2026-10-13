@@ -8,18 +8,38 @@ import FileUploadModal from './components/FileUploadModal';
 function Dashboard() {
   const { user, logout, loading } = useAuth();
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [importSummary, setImportSummary] = useState(null);
+  const [trades, setTrades] = useState([]);
+  const [metrics, setMetrics] = useState(null);
+  const [activeTab, setActiveTab] = useState('trades'); // 'trades' | 'executions'
   const [executions, setExecutions] = useState([]);
 
   useEffect(() => {
     if (user) {
-      fetchExecutions();
+      loadData();
     }
   }, [user]);
 
+  async function loadData() {
+    fetchTrades();
+    fetchExecutions();
+  }
+
+  async function fetchTrades() {
+    try {
+      const res = await fetch('/api/trades?limit=50');
+      if (res.ok) {
+        const data = await res.json();
+        setTrades(data.trades || []);
+        setMetrics(data.metrics || null);
+      }
+    } catch (err) {
+      console.error('Failed to fetch trades:', err);
+    }
+  }
+
   async function fetchExecutions() {
     try {
-      const res = await fetch('/api/executions?limit=10');
+      const res = await fetch('/api/executions?limit=50');
       if (res.ok) {
         const data = await res.json();
         setExecutions(data.executions || []);
@@ -39,9 +59,17 @@ function Dashboard() {
     return isNegative ? `-${formatted}` : formatted;
   }
 
-  function handleImportSuccess(result) {
-    setImportSummary(result.reportSummary);
-    fetchExecutions();
+  function formatDate(d) {
+    if (!d) return '—';
+    return new Date(d).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  function handleImportSuccess() {
+    loadData();
   }
 
   return (
@@ -107,6 +135,7 @@ function Dashboard() {
 
       <main className="p-6">
         <div className="mx-auto max-w-6xl space-y-6">
+          {/* Top Banner & Summary Cards */}
           <div className="rounded-2xl border border-gray-800 bg-gray-900/60 p-8 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
@@ -114,64 +143,128 @@ function Dashboard() {
                   {user ? `Welcome back, ${user.name || user.email.split('@')[0]}!` : 'Welcome to TradePilot'}
                 </h2>
                 <p className="mt-1 text-sm text-gray-400">
-                  Your deterministic F&O trading journal with exact paise P&L and local Indian charges.
+                  Position-walk matching engine live: FIFO lot pairing, Indian tax engine, and exact net P&L.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  Phase 2: Live Ingestion & Verification
+                  Phase 3: Position Walk & Charges Engine Active
                 </span>
               </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-4">
               <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-5">
                 <p className="text-xs uppercase tracking-wider text-gray-500 font-medium">Realized Gross P&L</p>
-                <p className={`mt-2 text-2xl font-bold tracking-tight ${importSummary?.realisedPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                  {importSummary ? formatPaise(importSummary.realisedPnlPaise) : '—'}
+                <p className={`mt-2 text-2xl font-bold tracking-tight ${metrics?.totalGrossPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  {metrics ? formatPaise(metrics.totalGrossPnlPaise) : '—'}
                 </p>
-                <p className="mt-1 text-[11px] text-gray-600">Verified from broker statement</p>
+                <p className="mt-1 text-[11px] text-gray-600">Sum of matched lots</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-5">
-                <p className="text-xs uppercase tracking-wider text-gray-500 font-medium">Verified Charges</p>
+                <p className="text-xs uppercase tracking-wider text-gray-500 font-medium">Regulatory Charges</p>
                 <p className="mt-2 text-2xl font-bold tracking-tight text-rose-400">
-                  {importSummary ? formatPaise(importSummary.totalChargesPaise) : '—'}
+                  {metrics ? formatPaise(metrics.totalChargesPaise) : '—'}
                 </p>
-                <p className="mt-1 text-[11px] text-gray-600">Brokerage + STT + Txn + GST</p>
+                <p className="mt-1 text-[11px] text-gray-600">STT + Brokerage + Txn + GST</p>
               </div>
               <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-5">
                 <p className="text-xs uppercase tracking-wider text-gray-500 font-medium">Net Realized P&L</p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-white">
-                  {importSummary ? formatPaise(importSummary.realisedPnlPaise - importSummary.totalChargesPaise) : '—'}
+                <p className={`mt-2 text-2xl font-bold tracking-tight ${metrics?.totalNetPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                  {metrics ? formatPaise(metrics.totalNetPnlPaise) : '—'}
                 </p>
-                <p className="mt-1 text-[11px] text-gray-600">Gross P&L minus total charges</p>
+                <p className="mt-1 text-[11px] text-gray-600">Gross minus charges</p>
+              </div>
+              <div className="rounded-xl border border-gray-800 bg-gray-950/80 p-5">
+                <p className="text-xs uppercase tracking-wider text-gray-500 font-medium">Win / Loss Ratio</p>
+                <p className="mt-2 text-2xl font-bold tracking-tight text-white">
+                  {metrics ? (
+                    <span>
+                      <span className="text-emerald-400">{metrics.winCount}W</span>{' '}
+                      <span className="text-gray-600">/</span>{' '}
+                      <span className="text-rose-400">{metrics.lossCount}L</span>
+                    </span>
+                  ) : '—'}
+                </p>
+                <p className="mt-1 text-[11px] text-gray-600">
+                  {trades.length} matched position cycles
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Quick Actions / Upload CTA */}
-          {user && (
-            <div className="rounded-2xl border border-gray-800 bg-gray-900/40 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Import Your Broker Tradebook or Statement</h3>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Drop your Groww F&O P&L CSV statement or order history to calculate exact P&L to the paise.
-                </p>
+          {/* Navigation Tabs between Matched Trades and Raw Executions */}
+          <div className="flex border-b border-gray-800 gap-6 text-sm font-medium">
+            <button
+              onClick={() => setActiveTab('trades')}
+              className={`pb-3 border-b-2 transition ${activeTab === 'trades' ? 'border-emerald-500 text-white' : 'border-transparent text-gray-400 hover:text-gray-300'}`}
+            >
+              Matched Trades ({trades.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('executions')}
+              className={`pb-3 border-b-2 transition ${activeTab === 'executions' ? 'border-emerald-500 text-white' : 'border-transparent text-gray-400 hover:text-gray-300'}`}
+            >
+              Raw Executions ({executions.length})
+            </button>
+          </div>
+
+          {/* Matched Trades Table */}
+          {activeTab === 'trades' && (
+            <div className="rounded-2xl border border-gray-800 bg-gray-900/50 p-6">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-gray-300">
+                  <thead>
+                    <tr className="border-b border-gray-800 text-gray-500 uppercase tracking-wider text-[10px]">
+                      <th className="py-2.5 px-3">Contract / Scrip</th>
+                      <th className="py-2.5 px-3">Side</th>
+                      <th className="py-2.5 px-3">Qty</th>
+                      <th className="py-2.5 px-3">Avg Entry</th>
+                      <th className="py-2.5 px-3">Avg Exit</th>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Gross P&L</th>
+                      <th className="py-2.5 px-3">Charges</th>
+                      <th className="py-2.5 px-3">Net P&L</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800/60">
+                    {trades.map((t) => (
+                      <tr key={t._id} className="hover:bg-gray-800/30">
+                        <td className="py-2.5 px-3 font-medium text-white">{t.rawSymbol}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${t.direction === 'LONG' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                            {t.direction}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3">{t.exitQty || t.entryQty}</td>
+                        <td className="py-2.5 px-3">{formatPaise(t.avgEntryPaise)}</td>
+                        <td className="py-2.5 px-3">{formatPaise(t.avgExitPaise)}</td>
+                        <td className="py-2.5 px-3 text-gray-400">{formatDate(t.enteredAt)}</td>
+                        <td className={`py-2.5 px-3 font-semibold ${t.grossPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {formatPaise(t.grossPnlPaise)}
+                        </td>
+                        <td className="py-2.5 px-3 text-rose-400">{formatPaise(t.chargesPaise)}</td>
+                        <td className={`py-2.5 px-3 font-bold ${t.netPnlPaise < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                          {formatPaise(t.netPnlPaise)}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-800 text-gray-300">
+                            {t.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <button
-                onClick={() => setIsUploadOpen(true)}
-                className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 transition shrink-0"
-              >
-                Upload File (.csv / .xlsx)
-              </button>
             </div>
           )}
 
-          {/* Recent Executions Preview */}
-          {executions.length > 0 && (
+          {/* Raw Executions Table */}
+          {activeTab === 'executions' && (
             <div className="rounded-2xl border border-gray-800 bg-gray-900/50 p-6">
-              <h3 className="text-sm font-semibold text-white mb-4">Latest Ingested Executions ({executions.length})</h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-gray-300">
                   <thead>

@@ -3,6 +3,7 @@ import request from 'supertest';
 import app from '../index.js';
 import * as authService from '../services/authService.js';
 import * as importService from '../services/executionImportService.js';
+import * as matchingService from '../services/matchingService.js';
 import User from '../models/User.js';
 
 describe('Executions API Routes', () => {
@@ -44,6 +45,12 @@ describe('Executions API Routes', () => {
       reportSummary: { totalChargesPaise: 164186, realisedPnlPaise: -113625 },
       errors: [],
     });
+    vi.spyOn(matchingService, 'matchUserExecutionsService').mockResolvedValue({
+      tradesCreated: 25,
+      tradesUpdated: 0,
+      lotMatchesCreated: 25,
+      totalProcessed: 50,
+    });
 
     const res = await request(app)
       .post('/api/executions/import')
@@ -53,5 +60,6 @@ describe('Executions API Routes', () => {
     expect(res.status).toBe(200);
     expect(res.body.result.importedCount).toBe(50);
     expect(res.body.result.reportSummary.realisedPnlPaise).toBe(-113625);
+    expect(res.body.result.matchResult.tradesCreated).toBe(25);
   });
 });
