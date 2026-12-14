@@ -71,9 +71,20 @@ npm run dev:client
 
 ## Production Deployment
 
-Express serves the compiled React bundle from `client/dist` automatically when `NODE_ENV=production`.
+Express serves the compiled React bundle from `client/dist` automatically when running standalone (`NODE_ENV=production`), or routes `/api/*` through `api/index.js` alongside static CDN hosting on Vercel.
 
-### Option 1: Docker
+### Option 1: Vercel (Serverless Express + Vite SPA)
+
+1. Import **`Ankit-creator7/tradepilot`** in Vercel (`Framework Preset`: **Other**, Root Directory: `.` — configured automatically by [vercel.json](vercel.json)).
+2. Add Environment Variables in Vercel Project Settings:
+   - `MONGODB_URI` — MongoDB Atlas connection string (ensure Atlas Network Access allows `0.0.0.0/0`)
+   - `JWT_SECRET` — random secret (`>= 16` characters, e.g. `openssl rand -hex 32`)
+   - `COOKIE_SECURE` — `true`
+   - `ENABLE_DEMO_LOGIN` — `true`
+   - `CLIENT_ORIGIN` — optional custom domain URL (`https://<your-app>.vercel.app` system URLs are auto-allowed)
+3. Deploy and verify `https://<your-app>.vercel.app/api/health` returns `"status": "ok"` and `"db": "connected"`.
+
+### Option 2: Docker
 
 ```bash
 docker build -t tradepilot .
@@ -86,7 +97,7 @@ docker run -p 5000:5000 \
   tradepilot
 ```
 
-### Option 2: Render Blueprint
+### Option 3: Render Blueprint
 
 Use [render.yaml](render.yaml) to deploy as a single Node web service:
 1. Connect the repository in Render (`Blueprint` or Web Service).
@@ -110,6 +121,7 @@ Use [render.yaml](render.yaml) to deploy as a single Node web service:
 ```text
 tradepilot/
 ├── .github/workflows/       # GitHub Actions CI (Vitest + Vite build)
+├── api/                     # Vercel serverless Express entrypoint (api/index.js)
 ├── client/                  # React + Tailwind v4 + Recharts frontend
 ├── server/                  # Express API, models, services, and Vitest suite
 │   └── src/
@@ -124,6 +136,7 @@ tradepilot/
 ├── sample-data/             # Synthetic test CSVs (no real broker data)
 ├── Dockerfile               # Multi-stage production container
 ├── render.yaml              # Render deployment blueprint
+├── vercel.json              # Vercel SPA + serverless Express routing
 └── package.json             # Root build, start, dev, seed, and test scripts
 ```
 

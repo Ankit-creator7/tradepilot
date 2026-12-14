@@ -22,7 +22,7 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-if (config.nodeEnv === 'production') {
+if (config.nodeEnv === 'production' || process.env.VERCEL) {
   app.set('trust proxy', 1);
 }
 
@@ -41,9 +41,27 @@ app.use(
     },
   }),
 );
+const allowedOrigins = new Set(
+  [
+    ...(config.clientOrigin ? config.clientOrigin.split(',').map((o) => o.trim()) : []),
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+    process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : null,
+  ].filter(Boolean),
+);
+
 app.use(
   cors({
-    origin: config.nodeEnv === 'production' ? config.clientOrigin : true,
+    origin(origin, callback) {
+      if (!origin || config.nodeEnv !== 'production' || allowedOrigins.has(origin)) {
+        return callback(null, true);
+      }
+      const err = new Error('Origin not allowed by CORS');
+      err.statusCode = 403;
+      return callback(err);
+    },
     credentials: true,
   }),
 );
@@ -60,9 +78,9 @@ app.use('/api/analytics', analyticsRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/multi-leg', multiLegRouter);
 
-// Serve built React client in production
+// Serve built React client in standalone production (Vercel serves client/dist natively)
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
-if (config.nodeEnv === 'production' && fs.existsSync(path.join(clientDistPath, 'index.html'))) {
+if (!process.env.VERCEL && config.nodeEnv === 'production' && fs.existsSync(path.join(clientDistPath, 'index.html'))) {
   app.use(express.static(clientDistPath));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
@@ -73,8 +91,8 @@ if (config.nodeEnv === 'production' && fs.existsSync(path.join(clientDistPath, '
 // Error handler (must be last)
 app.use(errorHandler);
 
-// Start server (skip in test environment)
-if (process.env.NODE_ENV !== 'test') {
+// Start standalone HTTP server (skip in test and Vercel serverless environments)
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   if (config.nodeEnv === 'production' && config.hasInsecureJwtSecret) {
     console.error('FATAL: JWT_SECRET must be set to a strong secret (>= 16 chars) in production.');
     process.exit(1);

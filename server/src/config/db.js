@@ -16,50 +16,67 @@ let mongodInstance = null;
  *    local directory (.data/db) so user accounts and imported trades survive server restarts.
  */
 export async function connectDB() {
-  if (mongoose.connection.readyState >= 1) {
-    return;
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
   }
 
-  try {
-    // 1. Try configured URI (local MongoDB service or MongoDB Atlas)
-    await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 2000 });
-    if (config.nodeEnv !== 'test') {
-      console.log(`MongoDB Connected: ${mongoose.connection.host}`);
-    }
-  } catch (err) {
-    if (config.nodeEnv !== 'production') {
-      console.log(`Local MongoDB service not detected. Starting persistent local embedded engine...`);
-      try {
-        const { MongoMemoryServer } = await import('mongodb-memory-server');
+  if (globalThis.__tradepilotMongoPromise) {
+    return globalThis.__tradepilotMongoPromise;
+  }
 
-        // Persistent data directory in project root: .data/db
-        const dbPath = path.resolve(__dirname, '../../../.data/db');
-        if (!fs.existsSync(dbPath)) {
-          fs.mkdirSync(dbPath, { recursive: true });
-        }
-
-        mongodInstance = await MongoMemoryServer.create({
-          instance: {
-            dbPath,
-            storageEngine: 'wiredTiger',
-          },
-        });
-
-        const uri = mongodInstance.getUri();
-        await mongoose.connect(uri);
-        console.log(`Persistent local database connected at: ${dbPath}`);
-        return;
-      } catch (memoryErr) {
-        console.error('Failed to start persistent embedded database:', memoryErr);
+  globalThis.__tradepilotMongoPromise = (async () => {
+    try {
+      // 1. Try configured URI (local MongoDB service or MongoDB Atlas)
+      const timeoutMs = config.nodeEnv === 'production' ? 5000 : 2000;
+      await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: timeoutMs });
+      if (config.nodeEnv !== 'test') {
+        console.log(`MongoDB Connected: ${mongoose.connection.host}`);
       }
-    }
+      return mongoose.connection;
+    } catch (err) {
+      if (config.nodeEnv !== 'production' && !process.env.VERCEL) {
+        console.log(`Local MongoDB service not detected. Starting persistent local embedded engine...`);
+        try {
+          const memPkg = 'mongodb-memory-server';
+          const { MongoMemoryServer } = await import(/* @vite-ignore */ memPkg);
 
-    console.error(`MongoDB connection error: ${err.message}`);
+          // Persistent data directory in project root: .data/db
+          const dbPath = path.resolve(__dirname, '../../../.data/db');
+          if (!fs.existsSync(dbPath)) {
+            fs.mkdirSync(dbPath, { recursive: true });
+          }
+
+          mongodInstance = await MongoMemoryServer.create({
+            instance: {
+              dbPath,
+              storageEngine: 'wiredTiger',
+            },
+          });
+
+          const uri = mongodInstance.getUri();
+          await mongoose.connect(uri);
+          console.log(`Persistent local database connected at: ${dbPath}`);
+          return mongoose.connection;
+        } catch (memoryErr) {
+          console.error('Failed to start persistent embedded database:', memoryErr);
+        }
+      }
+
+      console.error(`MongoDB connection error: ${err.message}`);
+      throw err;
+    }
+  })();
+
+  try {
+    return await globalThis.__tradepilotMongoPromise;
+  } catch (err) {
+    globalThis.__tradepilotMongoPromise = null;
     throw err;
   }
 }
 
 export async function disconnectDB() {
+  globalThis.__tradepilotMongoPromise = null;
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
