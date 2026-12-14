@@ -1,0 +1,13 @@
+Dockerfile
+.dockerignore
+render.yaml
+.data/
+.github/
+docs/
+server/src/__tests__/
+node_modules/
+client/node_modules/
+server/node_modules/
+client/dist/
+coverage/
+*.log
