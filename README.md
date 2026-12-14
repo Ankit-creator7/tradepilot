@@ -87,9 +87,13 @@ Express serves the compiled React bundle from `client/dist` automatically when r
    - `CLIENT_ORIGIN` — optional custom domain URL (`https://<your-app>.vercel.app` system URLs are auto-allowed)
 3. Deploy and verify `https://<your-app>.vercel.app/api/health` returns `"status": "ok"` and `"db": "connected"`.
 
-### Option 2: Docker
+### Option 2: Docker & Docker Compose
 
 ```bash
+# Run multi-container stack (Node app + MongoDB 7) on http://localhost:5000
+docker compose up --build
+
+# Or build and run the standalone production container
 docker build -t tradepilot .
 docker run -p 5000:5000 \
   -e NODE_ENV=production \
@@ -138,6 +142,7 @@ tradepilot/
 ├── docs/                    # BUSINESS_RULES.md, PROGRESS.md, and screenshots/
 ├── sample-data/             # Synthetic test CSVs (no real broker data)
 ├── Dockerfile               # Multi-stage production container
+├── docker-compose.yml       # Local multi-container stack (App + MongoDB 7)
 ├── render.yaml              # Render deployment blueprint
 ├── vercel.json              # Vercel SPA + serverless Express routing
 └── package.json             # Root build, start, dev, seed, and test scripts
