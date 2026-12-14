@@ -4,10 +4,10 @@ import { getUserAnalyticsService } from '../services/analyticsService.js';
 
 const router = Router();
 
-// GET /api/analytics - Get full performance & behavioral metrics
+// GET /api/analytics - Get full performance & behavioral metrics (supports full filter query params)
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const data = await getUserAnalyticsService(req.user.id);
+    const data = await getUserAnalyticsService(req.user.id, req.query);
     res.status(200).json(data);
   } catch (err) {
     next(err);

@@ -102,6 +102,37 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function loginDemo() {
+    setError(null);
+    try {
+      const res = await fetch('/api/auth/demo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const text = await res.text();
+      let data;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (e) {
+        throw new Error(
+          `Backend server returned non-JSON response (${res.status}). Ensure the server is running on port 5000.`,
+        );
+      }
+
+      if (!res.ok) {
+        const errMsg = data.error?.message || 'Demo login failed';
+        setError(errMsg);
+        throw new Error(errMsg);
+      }
+
+      setUser(data.user);
+      return data.user;
+    } catch (err) {
+      setError(err.message);
+      throw err;
+    }
+  }
+
   async function logout() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -119,6 +150,7 @@ export function AuthProvider({ children }) {
         loading,
         error,
         login,
+        loginDemo,
         register,
         logout,
         refreshUser: fetchCurrentUser,

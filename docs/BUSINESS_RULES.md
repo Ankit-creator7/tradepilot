@@ -507,3 +507,29 @@ These are computed from trade data, never from AI guesses:
 - [ ] Document how brokers report expired/exercised options (§4.2)
 - [ ] Verify STT rounding rule: nearest rupee per contract note (§5.1)
 - [ ] Add pre-April-2026 charge rates verified from old contract notes (§5.1)
+
+---
+
+## 14. Multi-Leg Options Strategy Detection (Phase 7)
+
+### 14.1 Grouping & Time Window Rules
+1. Only option legs (`CE` / `PE`) sharing the same `userId`, `symbol`, and `exchange` with non-null `strike`, `expiry`, and equal leg `quantity` are eligible.
+2. Legs are paired when entered within `entryWindowMinutes` (default `10` minutes), or on the exact same date (`00:00:00.000Z`) for date-only broker exports.
+3. Cross-expiry spreads (`CALENDAR_SPREAD`, `DIAGONAL_SPREAD`) are only matched when legs carry intraday timestamps within the entry window.
+
+### 14.2 Supported Strategy Classifications
+- **4-Leg Defined-Risk Combos (same expiry):**
+  - `IRON_CONDOR`: `LONG PE < SHORT PE < SHORT CE < LONG CE`
+  - `IRON_BUTTERFLY`: `LONG PE < SHORT PE == SHORT CE < LONG CE`
+  - `REVERSE_IRON_CONDOR` / `REVERSE_IRON_BUTTERFLY`: inverted outer short wings with long inner body
+- **2-Leg Same-Expiry Combos:**
+  - `LONG_STRADDLE` / `SHORT_STRADDLE`: `CE` + `PE`, same direction, equal strike
+  - `LONG_STRANGLE` / `SHORT_STRANGLE`: `CE` + `PE`, same direction, distinct strikes
+  - `BULL_CALL_SPREAD` / `BEAR_CALL_SPREAD` / `BULL_PUT_SPREAD` / `BEAR_PUT_SPREAD`: same option segment, opposite directions, distinct strikes
+  - `SYNTHETIC_LONG` / `SYNTHETIC_SHORT` / `RISK_REVERSAL`: `CE` + `PE`, opposite directions
+- **2-Leg Cross-Expiry Combos:** `CALENDAR_SPREAD` (equal strike), `DIAGONAL_SPREAD` (distinct strikes)
+
+### 14.3 Financial Aggregation (Integer Paise)
+- `grossPnlPaise`, `chargesPaise`, and `netPnlPaise` are exact integer sums of the member legs.
+- `netEntryPremiumPaise` sums entry cash flows (`+entry × qty` for `SHORT`, `-entry × qty` for `LONG`).
+- Defined-risk `maxProfitPaise` and `maxLossPaise` are derived deterministically from `netEntryPremiumPaise` and strike wing widths (`wingWidthPaise × legQty`).

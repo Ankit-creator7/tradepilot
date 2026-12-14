@@ -1,6 +1,7 @@
 import Trade from '../models/Trade.js';
 import { getUserAnalyticsService } from './analyticsService.js';
 import { computeBehavioralMetrics } from './behavioralService.js';
+import { getUserMultiLegGroupsService } from './multiLegService.js';
 import { roundHalfAwayFromZero } from './utils/rounding.js';
 
 /**
@@ -266,4 +267,25 @@ export async function generateReviewDataTool(userId, period = 'weekly') {
     topLosers,
     playbookBreakdown,
   };
+}
+
+/**
+ * Deterministic Tool 5: get_multi_leg_strategies
+ * Returns detected multi-leg option structures (Straddles, Strangles, Iron Condors, Spreads)
+ */
+export async function getMultiLegStrategiesTool(userId, options = {}) {
+  const summary = await getUserMultiLegGroupsService(userId);
+  if (options.strategyType) {
+    const filtered = summary.groups.filter(
+      (g) =>
+        g.strategyType === options.strategyType.toUpperCase() ||
+        g.strategyLabel.toLowerCase().includes(options.strategyType.toLowerCase()),
+    );
+    return {
+      ...summary,
+      groups: filtered,
+      filteredCount: filtered.length,
+    };
+  }
+  return summary;
 }

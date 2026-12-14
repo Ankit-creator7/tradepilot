@@ -15,8 +15,8 @@
 - [x] 4 — Journal UI (trade list, notes, screenshots, filters)
 - [x] 5 — Analytics (strategy-wise stats, behavioral metrics, charts)
 - [x] 6 — AI Features (tool-calling, NL queries, weekly review)
-- [ ] 7 — Multi-leg Detection (stretch goal)
-- [ ] 8 — Deploy + README (production deploy, demo account, docs)
+- [x] 7 — Multi-leg Detection (stretch goal)
+- [x] 8 — Deploy + README (production deploy, demo account, docs)
 
 ## Decisions Log
 - 2026-10-12: Narrowed scope to F&O journal + analytics. Dropped charts/scanner as standalone features.
@@ -38,8 +38,10 @@
 - 2026-10-13: Phase 4 complete. Implemented Strategy model & routes (/api/strategies), PATCH /api/trades/:id for journal annotations, TradeDetailModal with psychology & rule badges, strategy setup creator, multiline thesis editor, and dashboard Win/Loss filters with notes indicators.
 - 2026-10-13: Phase 5 complete. Implemented analytics engine (Profit Factor, Max Drawdown, Expectancy, Win Rate in integer paise), Recharts visual charts (Cumulative Net Equity Curve AreaChart, Multi-timeframe Realized P&L BarChart with Daily/Weekly/Monthly/Yearly granularity), manual trade & pre-trade planning creator (+ Log Trade) with PLANNED/OPEN/CLOSED lifecycles, exit price logging with exact versioned Indian regulatory charges & contract note breakdown, DELETE /api/trades/:id route, and senior SDE terminal UI overhaul with Plus Jakarta Sans and JetBrains Mono tabular figures.
 - 2026-10-13: Phase 6 complete. Implemented deterministic AI tool-calling pattern (`get_performance_summary`, `get_trades`, `get_behavioral_metrics`, `generate_review_data`), behavioral analysis engine (revenge trading detection within 15min of losses, planned stop-loss discipline breaches, asymmetric win/loss holding times, overtrading days, win/loss streaks), automated post-mortem reviews (Executive Verdict, What Went Right, What Went Wrong, 3 Non-Negotiable Rules), natural language database query engine, and interactive frontend AI Journal Coach terminal tab.
+- 2026-12-08: Phase 7 complete. Implemented `MultiLegGroup` model and deterministic multi-leg detection service (`multiLegService.js`) recognizing Iron Condors, Iron Butterflies (including reverse variants), Long/Short Straddles & Strangles, Bull/Bear Vertical Spreads, Synthetics, Risk Reversals, and Calendar/Diagonal Spreads with exact integer-paise aggregated P&L, net credit/debit, and defined-risk bounds. Added `/api/multi-leg` routes, automatic sync hooks on import/match/trade CRUD, AI Coach `get_multi_leg_strategies` tool, `MultiLegStrategies.jsx` tab, and journal combo badges.
+- 2026-12-08: Phase 8 complete. Added single-origin production static client serving + Helmet CSP + graceful DB shutdown, `Dockerfile`, `.dockerignore`, `render.yaml`, root `package.json` scripts, idempotent synthetic demo seeding (`demoSeedService.js`, `npm run seed:demo`), `POST /api/auth/demo` with one-click demo buttons on login/dashboard, and updated `README.md` & `BUSINESS_RULES.md`.
 
 ## Last Handoff
-- **Done:** Phase 6 — Deterministic AI Tool Calling, Behavioral & Revenge Trading Analysis Engine, Post-Mortem Audits (What Went Right / Wrong), Natural Language Trade DB Chat, AI Journal Coach Terminal Tab.
-- **Next:** Phase 7 — Multi-leg Detection (Straddle / Strangle / Iron Condor recognition), or Phase 8 — Production Deployment & Documentation.
+- **Done:** All Phases 0–8 complete (Multi-leg Strategy Detection Engine, AI & UI integration, Production Deployment Config, Idempotent Synthetic Demo Workspace, Updated Documentation).
+- **Next:** Optional v2 enhancements (Zerodha CSV parser, ExcelJS XLSX parser, contract-note charge verification against live Zerodha/Groww notes).
 - **Blocked on:** None.

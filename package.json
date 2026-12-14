@@ -1,0 +1,15 @@
+{
+  "name": "tradepilot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal Indian F&O trading journal, Indian charges engine, multi-leg strategy detector, and deterministic AI analytics workspace",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "build": "npm --prefix client install && npm --prefix client run build && npm --prefix server install --omit=dev",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "seed:demo": "npm --prefix server run seed:demo",
+    "test": "npm --prefix server test"
+  }
+}

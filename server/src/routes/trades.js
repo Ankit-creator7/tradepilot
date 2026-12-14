@@ -1,11 +1,71 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { matchUserExecutionsService } from '../services/matchingService.js';
+import { syncUserMultiLegGroupsService } from '../services/multiLegService.js';
 import Trade from '../models/Trade.js';
+import Strategy from '../models/Strategy.js';
 import LotMatch from '../models/LotMatch.js';
+import MultiLegGroup from '../models/MultiLegGroup.js';
 import { calculateExecutionCharges } from '../services/charges/chargesEngine.js';
+import { matchesTradeFilters, parseTradeFilterParams } from '../services/tradeFilterService.js';
+import { roundHalfAwayFromZero } from '../services/utils/rounding.js';
 
 const router = Router();
+const VALID_TRADE_STATUSES = new Set(['PLANNED', 'OPEN', 'CLOSED']);
+
+function parseNonNegativeRupeesToPaise(value, fieldName) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    const err = new Error(`${fieldName} must be a valid non-negative number`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return roundHalfAwayFromZero(num * 100);
+}
+
+function parseNonNegativePaise(value, fieldName) {
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    const err = new Error(`${fieldName} must be a valid non-negative integer`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return Math.round(num);
+}
+
+function sanitizeTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  return rawTags
+    .filter((t) => typeof t === 'string')
+    .map((t) => t.trim().slice(0, 40))
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+async function resolveOwnedStrategyId(strategyId, userId) {
+  if (strategyId === undefined || strategyId === null || strategyId === '') {
+    return null;
+  }
+  if (typeof strategyId !== 'string' || !/^[a-f\d]{24}$/i.test(strategyId)) {
+    const err = new Error('Invalid strategyId');
+    err.statusCode = 400;
+    throw err;
+  }
+  const strategy = await Strategy.findOne({ _id: strategyId, userId }).select('_id').lean();
+  if (!strategy) {
+    const err = new Error('Selected strategy was not found');
+    err.statusCode = 400;
+    throw err;
+  }
+  return strategy._id;
+}
 
 function calculateTradeCharges(segment, direction, qty, entryPaise, exitPaise, enteredAt, exitedAt) {
   const isLong = direction === 'LONG';
@@ -55,30 +115,52 @@ function calculateTradeCharges(segment, direction, qty, entryPaise, exitPaise, e
 router.post('/match', requireAuth, async (req, res, next) => {
   try {
     const result = await matchUserExecutionsService(req.user.id);
+    const multiLegResult = await syncUserMultiLegGroupsService(req.user.id);
     res.status(200).json({
-      message: `Matching complete: ${result.tradesCreated} trades created, ${result.tradesUpdated} updated, ${result.lotMatchesCreated} lot matches generated.`,
-      result,
+      message: `Matching complete: ${result.tradesCreated} trades created, ${result.tradesUpdated} updated, ${result.lotMatchesCreated} lot matches generated, ${multiLegResult.detectedCount} multi-leg groups detected.`,
+      result: { ...result, multiLegDetectedCount: multiLegResult.detectedCount },
     });
   } catch (err) {
     next(err);
   }
 });
 
-// GET /api/trades - List matched trades with filters
+// GET /api/trades - List matched trades with filters (date range, symbols, side, profit, hold time, qty, strategy, tags, notes)
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const { status, symbol, limit = 50 } = req.query;
-    const query = { userId: req.user.id };
+    const { limit = 200 } = req.query;
+    const parsedFilters = parseTradeFilterParams(req.query);
 
-    if (status) query.status = status;
-    if (symbol) query.symbol = symbol.toUpperCase();
-
-    const trades = await Trade.find(query)
+    const allUserTrades = await Trade.find({ userId: req.user.id })
+      .populate('strategyId')
       .sort({ enteredAt: -1 })
-      .limit(Math.min(parseInt(limit, 10), 200))
       .lean();
 
-    const count = await Trade.countDocuments(query);
+    const matchedTrades = allUserTrades.filter((t) => matchesTradeFilters(t, parsedFilters));
+    const count = matchedTrades.length;
+    const parsedLimit = parseInt(limit, 10);
+    const safeLimit = Math.max(1, Math.min(Number.isFinite(parsedLimit) ? parsedLimit : 200, 500));
+    const trades = matchedTrades.slice(0, safeLimit);
+
+    // Attach multi-leg group badge info if trade is part of a detected strategy
+    const multiLegGroups = await MultiLegGroup.find(
+      { userId: req.user.id },
+      { strategyType: 1, strategyLabel: 1, tradeIds: 1 },
+    ).lean();
+    const tradeGroupMap = new Map();
+    for (const g of multiLegGroups) {
+      for (const tid of g.tradeIds || []) {
+        tradeGroupMap.set(tid.toString(), {
+          groupId: g._id,
+          strategyType: g.strategyType,
+          strategyLabel: g.strategyLabel,
+        });
+      }
+    }
+    const enrichedTrades = trades.map((t) => ({
+      ...t,
+      multiLegGroup: tradeGroupMap.get(t._id.toString()) || null,
+    }));
 
     // Calculate aggregated metrics
     const closedTrades = trades.filter((t) => t.status === 'CLOSED');
@@ -88,7 +170,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 
     res.status(200).json({
       totalCount: count,
-      returnedCount: trades.length,
+      returnedCount: enrichedTrades.length,
       metrics: {
         totalGrossPnlPaise: totalGrossPnl,
         totalChargesPaise: totalCharges,
@@ -96,7 +178,7 @@ router.get('/', requireAuth, async (req, res, next) => {
         winCount: closedTrades.filter((t) => t.netPnlPaise > 0).length,
         lossCount: closedTrades.filter((t) => t.netPnlPaise < 0).length,
       },
-      trades,
+      trades: enrichedTrades,
     });
   } catch (err) {
     next(err);
@@ -135,8 +217,12 @@ router.post('/', requireAuth, async (req, res, next) => {
   try {
     const {
       symbol,
+      rawSymbol,
       exchange = 'NFO',
       segment = 'CE',
+      strike,
+      strikePaise: rawStrikePaise,
+      expiry = null,
       direction = 'LONG',
       quantity = 50,
       status = 'PLANNED',
@@ -153,17 +239,52 @@ router.post('/', requireAuth, async (req, res, next) => {
       exitedAt = null,
     } = req.body;
 
-    if (!symbol) {
+    if (typeof symbol !== 'string' || !symbol.trim()) {
       return res.status(400).json({ error: { message: 'Symbol is required' } });
     }
 
-    const plannedEntryPaise = plannedEntryPrice ? Math.round(Number(plannedEntryPrice) * 100) : null;
-    const stopLossPaise = stopLossPrice ? Math.round(Number(stopLossPrice) * 100) : null;
-    const targetPaise = targetPrice ? Math.round(Number(targetPrice) * 100) : null;
-    const avgEntryPaise = entryPrice ? Math.round(Number(entryPrice) * 100) : (plannedEntryPaise || 0);
-    const avgExitPaise = exitPrice ? Math.round(Number(exitPrice) * 100) : null;
+    const normalizedStatus = typeof status === 'string' ? status.trim().toUpperCase() : 'PLANNED';
+    if (!VALID_TRADE_STATUSES.has(normalizedStatus)) {
+      return res.status(400).json({ error: { message: 'Invalid trade status' } });
+    }
 
-    const qty = Math.abs(parseInt(quantity, 10)) || 1;
+    const plannedEntryPaise = parseNonNegativeRupeesToPaise(plannedEntryPrice, 'Planned entry price');
+    const stopLossPaise = parseNonNegativeRupeesToPaise(stopLossPrice, 'Stop loss price');
+    const targetPaise = parseNonNegativeRupeesToPaise(targetPrice, 'Target price');
+    const parsedEntryPaise = parseNonNegativeRupeesToPaise(entryPrice, 'Entry price');
+    const avgEntryPaise = parsedEntryPaise !== null ? parsedEntryPaise : (plannedEntryPaise || 0);
+    const avgExitPaise = parseNonNegativeRupeesToPaise(exitPrice, 'Exit price');
+    const strikePaise =
+      rawStrikePaise !== undefined && rawStrikePaise !== null && rawStrikePaise !== ''
+        ? parseNonNegativePaise(rawStrikePaise, 'Strike price')
+        : parseNonNegativeRupeesToPaise(strike, 'Strike price');
+
+    const parsedQty = Number(quantity);
+    if (!Number.isFinite(parsedQty) || parsedQty < 1) {
+      return res.status(400).json({ error: { message: 'Quantity must be a positive integer' } });
+    }
+    const qty = Math.floor(parsedQty);
+
+    const parsedEnteredAt = enteredAt ? new Date(enteredAt) : new Date();
+    if (Number.isNaN(parsedEnteredAt.getTime())) {
+      return res.status(400).json({ error: { message: 'Invalid entry timestamp' } });
+    }
+
+    let parsedExitedAt = null;
+    if (exitedAt) {
+      parsedExitedAt = new Date(exitedAt);
+      if (Number.isNaN(parsedExitedAt.getTime())) {
+        return res.status(400).json({ error: { message: 'Invalid exit timestamp' } });
+      }
+    } else if (normalizedStatus === 'CLOSED') {
+      parsedExitedAt = new Date();
+    }
+
+    const verifiedStrategyId = await resolveOwnedStrategyId(strategyId, req.user.id);
+    const upperSegment = typeof segment === 'string' ? segment.trim().toUpperCase() : 'CE';
+    const normalizedSegment = ['EQ', 'FUT', 'CE', 'PE'].includes(upperSegment) ? upperSegment : 'CE';
+    const normalizedDirection = typeof direction === 'string' && direction.trim().toUpperCase() === 'SHORT' ? 'SHORT' : 'LONG';
+
     let grossPnlPaise = 0;
     let netPnlPaise = 0;
     let chargesPaise = 0;
@@ -176,48 +297,59 @@ router.post('/', requireAuth, async (req, res, next) => {
       gstPaise: 0,
     };
 
-    if (status === 'CLOSED' && avgExitPaise !== null && avgEntryPaise !== null) {
-      const pnlPerUnit = direction === 'LONG' ? (avgExitPaise - avgEntryPaise) : (avgEntryPaise - avgExitPaise);
+    if (normalizedStatus === 'CLOSED' && avgExitPaise !== null && avgEntryPaise !== null) {
+      const pnlPerUnit = normalizedDirection === 'LONG' ? (avgExitPaise - avgEntryPaise) : (avgEntryPaise - avgExitPaise);
       grossPnlPaise = pnlPerUnit * qty;
-      const calc = calculateTradeCharges(segment, direction, qty, avgEntryPaise, avgExitPaise, enteredAt, exitedAt);
+      const calc = calculateTradeCharges(
+        normalizedSegment,
+        normalizedDirection,
+        qty,
+        avgEntryPaise,
+        avgExitPaise,
+        parsedEnteredAt,
+        parsedExitedAt,
+      );
       chargesPaise = calc.totalChargesPaise;
       chargesBreakdown = calc.breakdown;
       netPnlPaise = grossPnlPaise - chargesPaise;
     }
 
-    const randomSuffix = Math.random().toString(36).substring(2, 9);
+    const randomSuffix = crypto.randomBytes(6).toString('hex');
     const tradeKey = `manual_${req.user.id}_${Date.now()}_${randomSuffix}`;
 
     const trade = await Trade.create({
       userId: req.user.id,
       tradeKey,
-      status,
+      status: normalizedStatus,
       symbol: symbol.trim().toUpperCase(),
-      rawSymbol: symbol.trim().toUpperCase(),
-      exchange,
-      segment: ['EQ', 'FUT', 'CE', 'PE'].includes(segment.toUpperCase()) ? segment.toUpperCase() : 'CE',
-      direction: direction.toUpperCase() === 'SHORT' ? 'SHORT' : 'LONG',
+      rawSymbol: (typeof rawSymbol === 'string' && rawSymbol.trim() ? rawSymbol : symbol).trim().toUpperCase(),
+      exchange: typeof exchange === 'string' && exchange.trim() ? exchange.trim().toUpperCase() : 'NFO',
+      segment: normalizedSegment,
+      expiry: expiry ? new Date(expiry) : null,
+      strike: strikePaise,
+      direction: normalizedDirection,
       entryQty: qty,
-      exitQty: status === 'CLOSED' ? qty : 0,
-      openQty: status === 'CLOSED' ? 0 : qty,
+      exitQty: normalizedStatus === 'CLOSED' ? qty : 0,
+      openQty: normalizedStatus === 'CLOSED' ? 0 : qty,
       avgEntryPaise,
       avgExitPaise,
       grossPnlPaise,
       chargesPaise,
       chargesBreakdown,
       netPnlPaise,
-      strategyId: strategyId || null,
-      tags: Array.isArray(tags) ? tags : [],
-      notes: notes || '',
-      tradePlan: tradePlan || '',
+      strategyId: verifiedStrategyId,
+      tags: sanitizeTags(tags),
+      notes: typeof notes === 'string' ? notes.slice(0, 5000) : '',
+      tradePlan: typeof tradePlan === 'string' ? tradePlan.slice(0, 5000) : '',
       plannedEntryPaise,
       stopLossPaise,
       targetPaise,
       isManual: true,
-      enteredAt: enteredAt ? new Date(enteredAt) : new Date(),
-      exitedAt: exitedAt ? new Date(exitedAt) : (status === 'CLOSED' ? new Date() : null),
+      enteredAt: parsedEnteredAt,
+      exitedAt: parsedExitedAt,
     });
 
+    await syncUserMultiLegGroupsService(req.user.id);
     const populatedTrade = await Trade.findById(trade._id).populate('strategyId').lean();
 
     res.status(201).json({
@@ -256,24 +388,52 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
 
     const updateData = {};
 
-    if (notes !== undefined) updateData.notes = notes;
-    if (tags !== undefined) updateData.tags = tags;
-    if (strategyId !== undefined) updateData.strategyId = strategyId || null;
-    if (tradePlan !== undefined) updateData.tradePlan = tradePlan;
-    if (plannedEntryPaise !== undefined) updateData.plannedEntryPaise = plannedEntryPaise;
-    if (stopLossPaise !== undefined) updateData.stopLossPaise = stopLossPaise;
-    if (targetPaise !== undefined) updateData.targetPaise = targetPaise;
-    if (status !== undefined) updateData.status = status;
+    if (notes !== undefined) {
+      updateData.notes = typeof notes === 'string' ? notes.slice(0, 5000) : '';
+    }
+    if (tags !== undefined) {
+      updateData.tags = sanitizeTags(tags);
+    }
+    if (strategyId !== undefined) {
+      updateData.strategyId = await resolveOwnedStrategyId(strategyId, req.user.id);
+    }
+    if (tradePlan !== undefined) {
+      updateData.tradePlan = typeof tradePlan === 'string' ? tradePlan.slice(0, 5000) : '';
+    }
+    if (plannedEntryPaise !== undefined) {
+      updateData.plannedEntryPaise = parseNonNegativePaise(plannedEntryPaise, 'Planned entry price');
+    }
+    if (stopLossPaise !== undefined) {
+      updateData.stopLossPaise = parseNonNegativePaise(stopLossPaise, 'Stop loss price');
+    }
+    if (targetPaise !== undefined) {
+      updateData.targetPaise = parseNonNegativePaise(targetPaise, 'Target price');
+    }
+    if (status !== undefined) {
+      const normalizedStatus = typeof status === 'string' ? status.trim().toUpperCase() : '';
+      if (!VALID_TRADE_STATUSES.has(normalizedStatus)) {
+        return res.status(400).json({ error: { message: 'Invalid trade status' } });
+      }
+      updateData.status = normalizedStatus;
+    }
 
-    // Handle exiting / closing trade
-    const exitVal = exitPrice !== undefined && exitPrice !== ''
-      ? Math.round(Number(exitPrice) * 100)
-      : (rawAvgExitPaise !== undefined ? rawAvgExitPaise : null);
+    // Handle exiting / closing trade only when closing or explicitly changing exit price
+    let exitVal = null;
+    if (exitPrice !== undefined && exitPrice !== '' && exitPrice !== null) {
+      exitVal = parseNonNegativeRupeesToPaise(exitPrice, 'Exit price');
+    } else if (rawAvgExitPaise !== undefined && rawAvgExitPaise !== null && rawAvgExitPaise !== '') {
+      exitVal = parseNonNegativePaise(rawAvgExitPaise, 'Exit price');
+    }
 
-    if (exitVal !== null && !isNaN(exitVal)) {
+    const shouldUpdateExit =
+      exitVal !== null &&
+      (existingTrade.status !== 'CLOSED' || exitVal !== existingTrade.avgExitPaise);
+
+    if (shouldUpdateExit) {
+      const effectiveExitedAt = existingTrade.exitedAt || new Date();
       updateData.avgExitPaise = exitVal;
       updateData.status = 'CLOSED';
-      updateData.exitedAt = new Date();
+      updateData.exitedAt = effectiveExitedAt;
       updateData.exitQty = existingTrade.entryQty || 1;
       updateData.openQty = 0;
 
@@ -290,7 +450,7 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
         entryVal,
         exitVal,
         existingTrade.enteredAt,
-        new Date(),
+        effectiveExitedAt,
       );
 
       updateData.grossPnlPaise = grossPnlPaise;
@@ -306,6 +466,8 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
     )
       .populate('strategyId')
       .lean();
+
+    await syncUserMultiLegGroupsService(req.user.id);
 
     res.status(200).json({
       message: 'Trade updated successfully',
@@ -328,8 +490,9 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
       return res.status(404).json({ error: { message: 'Trade not found' } });
     }
 
-    // Clean up any associated lot matches
+    // Clean up any associated lot matches and re-sync multi-leg groups
     await LotMatch.deleteMany({ tradeId: trade._id });
+    await syncUserMultiLegGroupsService(req.user.id);
 
     res.status(200).json({
       message: 'Trade deleted successfully',

@@ -3,6 +3,7 @@ import {
   getTradesTool,
   getBehavioralMetricsTool,
   generateReviewDataTool,
+  getMultiLegStrategiesTool,
 } from './aiTools.js';
 
 function formatRupees(paise) {
@@ -206,7 +207,46 @@ export async function generatePostMortemReview(userId, period = 'weekly') {
 export async function queryTradeDatabase(userId, prompt = '') {
   const p = prompt.trim().toLowerCase();
 
-  // 1. Symbol Query (e.g., NIFTY, BANKNIFTY, FINNIFTY)
+  // 1. Multi-leg Strategy Query (Straddle, Strangle, Iron Condor, Spreads)
+  if (
+    p.includes('multi-leg') ||
+    p.includes('multi leg') ||
+    p.includes('straddle') ||
+    p.includes('strangle') ||
+    p.includes('condor') ||
+    p.includes('butterfly') ||
+    p.includes('spread')
+  ) {
+    const ml = await getMultiLegStrategiesTool(userId);
+
+    if (!ml || ml.totalGroups === 0) {
+      return {
+        query: prompt,
+        toolCalled: 'get_multi_leg_strategies',
+        answer:
+          'No multi-leg option structures (Straddles, Strangles, Iron Condors, or Spreads) have been detected yet. Import multi-leg executions or log option legs with matching expiries.',
+        data: ml,
+      };
+    }
+
+    let answer = `### Multi-Leg Options Strategy Breakdown\n`;
+    answer += `* **Detected Structures:** ${ml.totalGroups} (${ml.closedCount} Closed)\n`;
+    answer += `* **Strategy Win Rate:** **${ml.winRate}%**\n`;
+    answer += `* **Combined Net P&L:** **${formatRupees(ml.totalNetPnlPaise)}** (Charges: ${formatRupees(ml.totalChargesPaise)})\n\n`;
+    answer += `**By Strategy Structure:**\n`;
+    ml.byStrategyType.forEach((s) => {
+      answer += `- **${s.strategyLabel}** (${s.count}x): Net P&L **${formatRupees(s.netPnlPaise)}** | Win Rate: ${s.winRate}%\n`;
+    });
+
+    return {
+      query: prompt,
+      toolCalled: 'get_multi_leg_strategies',
+      answer,
+      data: ml,
+    };
+  }
+
+  // 2. Symbol Query (e.g., NIFTY, BANKNIFTY, FINNIFTY)
   const symbolMatch = p.match(/\b(nifty|banknifty|finnifty|midcpnifty|sensex)\b/i);
   if (symbolMatch) {
     const symbol = symbolMatch[1].toUpperCase();

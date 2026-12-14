@@ -3,6 +3,7 @@ import request from 'supertest';
 import app from '../index.js';
 import User from '../models/User.js';
 import * as authService from '../services/authService.js';
+import * as demoSeedService from '../services/demoSeedService.js';
 
 describe('Auth routes', () => {
   describe('POST /api/auth/register validation', () => {
@@ -58,6 +59,34 @@ describe('Auth routes', () => {
       const res = await request(app).post('/api/auth/logout');
       expect(res.status).toBe(200);
       expect(res.body.message).toMatch(/Logged out successfully/i);
+    });
+  });
+
+  describe('POST /api/auth/demo', () => {
+    it('logs into seeded demo user and returns token + user', async () => {
+      const demoUser = {
+        _id: '507f1f77bcf86cd799439099',
+        email: 'demo@tradepilot.in',
+        name: 'Arjun Mehta (Demo)',
+        defaultBroker: 'groww',
+      };
+      vi.spyOn(demoSeedService, 'seedDemoAccount').mockResolvedValue({
+        user: {
+          id: demoUser._id,
+          email: demoUser.email,
+          name: demoUser.name,
+          defaultBroker: demoUser.defaultBroker,
+        },
+        tradesCount: 36,
+        multiLegDetectedCount: 7,
+      });
+      vi.spyOn(User, 'findById').mockResolvedValue(demoUser);
+
+      const res = await request(app).post('/api/auth/demo');
+      expect(res.status).toBe(200);
+      expect(res.body.user.email).toBe('demo@tradepilot.in');
+      expect(res.body.token).toBeTruthy();
+      expect(res.body.demo.tradesCount).toBe(36);
     });
   });
 });

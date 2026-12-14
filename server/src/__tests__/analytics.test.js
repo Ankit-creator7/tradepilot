@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { roundHalfAwayFromZero } from '../services/utils/rounding.js';
+import { computeAnalyticsFromData } from '../services/analyticsService.js';
 
 describe('Analytics Math & Metrics Formulas', () => {
   it('calculates profit factor correctly', () => {
@@ -53,5 +54,114 @@ describe('Analytics Math & Metrics Formulas', () => {
     const netPnl = grossPnl - charges;
     expect(netPnl).toBeLessThan(grossPnl);
     expect(netPnl).toBeGreaterThan(0);
+  });
+
+  it('filters overview by date range while keeping full calendarDays heatmap', () => {
+    const sampleTrades = [
+      {
+        _id: 't1',
+        rawSymbol: 'NIFTY 24500 CE',
+        grossPnlPaise: 200000,
+        chargesPaise: 5000,
+        netPnlPaise: 195000,
+        enteredAt: new Date('2026-11-10T04:00:00.000Z'),
+        exitedAt: new Date('2026-11-10T06:00:00.000Z'),
+        tags: ['Followed Plan'],
+      },
+      {
+        _id: 't2',
+        rawSymbol: 'BANKNIFTY 51000 PE',
+        grossPnlPaise: 100000,
+        chargesPaise: 4000,
+        netPnlPaise: 96000,
+        enteredAt: new Date('2026-12-08T04:00:00.000Z'),
+        exitedAt: new Date('2026-12-08T06:00:00.000Z'),
+        tags: ['Breakout Setup'],
+      },
+      {
+        _id: 't3',
+        rawSymbol: 'NIFTY 24600 PE',
+        grossPnlPaise: -50000,
+        chargesPaise: 3000,
+        netPnlPaise: -53000,
+        enteredAt: new Date('2026-12-09T04:00:00.000Z'),
+        exitedAt: new Date('2026-12-09T06:00:00.000Z'),
+        tags: ['FOMO Entry'],
+      },
+    ];
+
+    const decOnly = computeAnalyticsFromData({
+      allClosedTrades: sampleTrades,
+      startDate: '2026-12-01T00:00:00.000+05:30',
+      endDate: '2026-12-31T23:59:59.999+05:30',
+    });
+
+    expect(decOnly.overview.totalTrades).toBe(2);
+    expect(decOnly.overview.winCount).toBe(1);
+    expect(decOnly.overview.lossCount).toBe(1);
+    expect(decOnly.overview.totalGrossPnlPaise).toBe(50000);
+    expect(decOnly.overview.totalChargesPaise).toBe(7000);
+    expect(decOnly.overview.totalNetPnlPaise).toBe(43000);
+    expect(decOnly.overview.activeDays).toBe(2);
+
+    // Calendar days retain full history across Nov + Dec
+    expect(decOnly.calendarDays).toHaveLength(3);
+    expect(decOnly.calendarSummary.activeDays).toBe(3);
+    expect(decOnly.calendarSummary.maxWinDayStreak).toBe(2);
+  });
+
+  it('applies multi-criteria trade filters (symbols, directions, profit range, hold time, qty, tags, notes)', () => {
+    const trades = [
+      {
+        _id: 'a1',
+        symbol: 'NIFTY',
+        rawSymbol: 'NIFTY 24500 CE',
+        direction: 'LONG',
+        segment: 'CE',
+        status: 'CLOSED',
+        entryQty: 100,
+        exitQty: 100,
+        grossPnlPaise: 250000,
+        chargesPaise: 6000,
+        netPnlPaise: 244000,
+        enteredAt: new Date('2026-12-08T04:00:00.000Z'),
+        exitedAt: new Date('2026-12-08T04:45:00.000Z'), // 45 mins
+        tags: ['Followed Plan'],
+        tradePlan: 'Breakout setup',
+      },
+      {
+        _id: 'a2',
+        symbol: 'BANKNIFTY',
+        rawSymbol: 'BANKNIFTY 51000 PE',
+        direction: 'SHORT',
+        segment: 'PE',
+        status: 'CLOSED',
+        entryQty: 30,
+        exitQty: 30,
+        grossPnlPaise: -40000,
+        chargesPaise: 3000,
+        netPnlPaise: -43000,
+        enteredAt: new Date('2026-12-09T04:00:00.000Z'),
+        exitedAt: new Date('2026-12-09T04:10:00.000Z'), // 10 mins
+        tags: ['FOMO Entry'],
+        notes: '',
+        tradePlan: '',
+      },
+    ];
+
+    const filtered = computeAnalyticsFromData({
+      allClosedTrades: trades,
+      symbols: 'NIFTY',
+      directions: 'LONG',
+      minPnlPaise: 100000,
+      minHoldMinutes: 30,
+      minQty: 50,
+      tags: 'Followed Plan',
+      notesFilter: 'WITH_NOTES',
+    });
+
+    expect(filtered.overview.totalTrades).toBe(1);
+    expect(filtered.overview.totalNetPnlPaise).toBe(244000);
+    expect(filtered.calendarDays).toHaveLength(2);
   });
 });

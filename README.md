@@ -1,68 +1,130 @@
 # TradePilot
 
-A personal F&O trading journal and analytics workspace built with the MERN stack.
+[![TradePilot CI](https://github.com/Ankit-creator7/tradepilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankit-creator7/tradepilot/actions/workflows/ci.yml)
 
-## Features (In Progress)
+A full-stack Indian F&O trading journal, statutory charges engine, multi-leg options strategy detector, and deterministic behavioral analytics workspace built with the MERN stack.
 
-- **Trade Journal** — Import broker reports, match executions, track P&L
-- **Analytics** — Strategy-wise performance, behavioral patterns, drawdown analysis  
-- **AI Assistant** — Natural-language queries over your verified trade data
+![TradePilot Dashboard](docs/screenshots/dashboard.png)
+
+## Features
+
+- **Trade Journal & Lifecycle** — Import Groww F&O CSV/Excel (`.csv` / `.xlsx`) reports or log `PLANNED`, `OPEN`, and `CLOSED` trades manually, inspect FIFO lot matches, filter across multi-criteria & natural-language queries, and explore daily P&L on a LeetCode-style calendar heatmap.
+- **Indian F&O Charges Engine** — Integer-paise (`₹1 = 100 paise`) calculation using `roundHalfAwayFromZero` for versioned STT rules (`2024-04-01` & `2026-04-01`), brokerage caps, NSE/BSE transaction fees, SEBI turnover charges, stamp duty, and 18% GST.
+- **Multi-Leg Options Strategy Detector** — Automatically recognizes and groups simultaneous option legs into **Iron Condors**, **Iron Butterflies**, **Long/Short Straddles**, **Long/Short Strangles**, **Bull/Bear Vertical Spreads**, **Synthetics**, and **Calendar/Diagonal Spreads**, tracking net credit/debit, max defined profit/risk, and combined net P&L.
+- **Analytics & Behavioral Diagnostics** — Win rate, profit factor, expectancy, max drawdown, cumulative net equity curve, multi-timeframe P&L charts (Daily/Weekly/Monthly/Yearly), and strategy/tag performance breakdowns.
+- **Deterministic Behavioral Audit & Query Engine** — Automated post-mortem audits (Executive Verdict, What Went Right, What Went Wrong, 3 Non-Negotiable Rules), revenge-trading & stop-loss breach detection, and natural-language querying grounded strictly in deterministic database queries.
+- **Instant Demo Workspace** — One-click demo login (`demo@tradepilot.in` / `DemoTrader@2026`) pre-seeded with synthetic trades, multi-leg combos, and behavioral audit examples, plus Docker and Render deployment support.
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  UI["React 19 + Vite + Tailwind v4<br/>(Recharts, Calendar Heatmap, Light/Dark)"] -->|/api HTTP + Cookies| API["Express 4 REST API<br/>(Helmet, Rate Limiter, Zod, Multer/ExcelJS)"]
+  API --> Engine["Domain Engines<br/>(FIFO Matching, Charges Paise Engine,<br/>Multi-Leg Detector, Behavioral AI Tools)"]
+  Engine --> DB[("MongoDB / Mongoose<br/>(Persistent .data/db dev fallback)")]
+```
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | React, Tailwind CSS, Recharts |
-| Backend | Node.js, Express |
-| Database | MongoDB (Mongoose) |
-| AI | LLM tool-calling over deterministic queries |
+| Frontend | React 19, Vite, Tailwind CSS v4, Recharts |
+| Backend | Node.js (>= 20), Express 4, Zod, Multer |
+| Database | MongoDB (Mongoose) with persistent local `mongodb-memory-server` dev fallback |
+| Auth | JWT (HTTP-only cookie + Bearer fallback), `bcryptjs` |
+| Testing | Vitest, Supertest |
 
 ## Getting Started
 
 ### Prerequisites
 
 - Node.js >= 20
-- MongoDB (local or Atlas)
+- MongoDB (local service or MongoDB Atlas; in development, TradePilot falls back automatically to a persistent embedded engine in `.data/db`)
 
-### Setup
+### Local Development Setup
 
 ```bash
 # Clone
 git clone https://github.com/Ankit-creator7/tradepilot.git
 cd tradepilot
 
-# Server
-cd server
-npm install
-cp ../.env.example .env    # Edit with your values
-npm run dev
+# Install dependencies
+npm run install:all
 
-# Client (new terminal)
-cd client
-npm install
-npm run dev
+# Copy environment template (optional for local dev; defaults are configured)
+cp .env.example server/.env
+
+# Optional: pre-seed the synthetic demo account
+npm run seed:demo
+
+# Run backend (port 5000) and frontend (port 5175) in separate terminals
+npm run dev:server
+npm run dev:client
 ```
 
-### Verify
+### Verify Locally
 
-- Client: http://localhost:5173
-- Health check: http://localhost:5000/api/health
+- **Frontend:** `http://localhost:5175` (auto-increments if occupied, e.g. `5176`)
+- **API Health:** `http://localhost:5000/api/health`
+- **Demo Account:** Click **Try Demo** on the home banner or **Try Instant Demo Account** on `/login` (`demo@tradepilot.in` / `DemoTrader@2026`).
+- **Run Backend Tests:** `npm test`
+
+## Production Deployment
+
+Express serves the compiled React bundle from `client/dist` automatically when `NODE_ENV=production`.
+
+### Option 1: Docker
+
+```bash
+docker build -t tradepilot .
+docker run -p 5000:5000 \
+  -e NODE_ENV=production \
+  -e MONGODB_URI="mongodb+srv://<user>:<pass>@<cluster>/tradepilot" \
+  -e JWT_SECRET="<strong-random-secret>" \
+  -e CLIENT_ORIGIN="https://your-domain.com" \
+  -e COOKIE_SECURE="true" \
+  tradepilot
+```
+
+### Option 2: Render Blueprint
+
+Use [render.yaml](render.yaml) to deploy as a single Node web service:
+1. Connect the repository in Render (`Blueprint` or Web Service).
+2. Set `MONGODB_URI` (e.g. MongoDB Atlas) and `CLIENT_ORIGIN` (`https://<your-app>.onrender.com`).
+3. Render runs `npm --prefix client install && npm --prefix client run build && npm --prefix server install` and starts with `npm --prefix server start` (`GET /api/health` health check).
+
+## Key API Endpoints
+
+| Area | Endpoints |
+|------|-----------|
+| Health | `GET /api/health` |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/demo`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Executions | `GET /api/executions`, `POST /api/executions/import` |
+| Trades | `GET /api/trades`, `GET /api/trades/:id`, `POST /api/trades`, `PATCH /api/trades/:id`, `DELETE /api/trades/:id`, `POST /api/trades/match` |
+| Multi-Leg Combos | `GET /api/multi-leg`, `POST /api/multi-leg/detect`, `PATCH /api/multi-leg/:id` |
+| Strategies & Analytics | `GET /api/strategies`, `POST /api/strategies`, `GET /api/analytics` |
+| AI Coach | `POST /api/ai/review`, `POST /api/ai/query`, `GET /api/ai/behavioral` |
 
 ## Project Structure
 
-```
+```text
 tradepilot/
-├── client/          # React + Tailwind frontend
-├── server/          # Express API
+├── .github/workflows/       # GitHub Actions CI (Vitest + Vite build)
+├── client/                  # React + Tailwind v4 + Recharts frontend
+├── server/                  # Express API, models, services, and Vitest suite
 │   └── src/
-│       ├── config/       # Environment config
-│       ├── controllers/  # Route handlers  
-│       ├── middleware/   # Error handling, auth
-│       ├── models/       # Mongoose schemas
-│       ├── routes/       # API routes
-│       └── services/     # Business logic
-├── docs/            # Project documentation
-└── sample-data/     # Synthetic test data
+│       ├── config/          # Environment & MongoDB connection (with .data/db fallback)
+│       ├── controllers/     # Auth handlers
+│       ├── middleware/      # Error handler, rate limiter, JWT requireAuth
+│       ├── models/          # User, Execution, LotMatch, Trade, Strategy, MultiLegGroup
+│       ├── routes/          # API routes
+│       ├── scripts/         # CLI utilities (seedDemo.js)
+│       └── services/        # Importers, matching, charges, multi-leg, analytics, AI tools
+├── docs/                    # BUSINESS_RULES.md, PROGRESS.md, and screenshots/
+├── sample-data/             # Synthetic test CSVs (no real broker data)
+├── Dockerfile               # Multi-stage production container
+├── render.yaml              # Render deployment blueprint
+└── package.json             # Root build, start, dev, seed, and test scripts
 ```
 
 ## License

@@ -16,13 +16,13 @@ const COMMON_TAGS = [
 ];
 
 export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
-  if (!isOpen) return null;
-
   const [status, setStatus] = useState('PLANNED'); // 'PLANNED' | 'OPEN' | 'CLOSED'
   const [symbol, setSymbol] = useState('');
   const [segment, setSegment] = useState('CE');
   const [direction, setDirection] = useState('LONG');
   const [quantity, setQuantity] = useState(50);
+  const [strike, setStrike] = useState('');
+  const [expiry, setExpiry] = useState('');
   const [plannedEntryPrice, setPlannedEntryPrice] = useState('');
   const [stopLossPrice, setStopLossPrice] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
@@ -37,8 +37,12 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchStrategies();
-  }, []);
+    if (isOpen) {
+      fetchStrategies();
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   async function fetchStrategies() {
     try {
@@ -98,6 +102,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
         segment,
         direction,
         quantity: Number(quantity) || 50,
+        strike: strike ? Number(strike) : null,
+        expiry: expiry || null,
         status,
         plannedEntryPrice: plannedEntryPrice ? Number(plannedEntryPrice) : null,
         entryPrice: plannedEntryPrice ? Number(plannedEntryPrice) : null,
@@ -133,34 +139,34 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="relative w-full max-w-xl rounded-2xl border border-gray-800 bg-gray-900 shadow-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+      <div className="relative w-full max-w-xl rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] text-slate-900 dark:text-gray-100">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-800 px-6 py-4 bg-gray-950/40">
+        <div className="flex items-center justify-between border-b border-slate-200 dark:border-gray-800 px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 dark:bg-gray-950/40 shrink-0">
           <div>
-            <h3 className="text-base font-semibold text-white">Log New Trade or Setup Plan</h3>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Log New Trade or Setup Plan</h3>
+            <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
               Record your trade thesis, planned risk parameters, and playbook setup.
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-800 hover:text-white"
+            className="rounded-lg p-1.5 text-slate-500 dark:text-gray-400 hover:bg-slate-200 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white"
           >
             ✕
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto">
           {error && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               {error}
             </div>
           )}
 
           {/* Mode / Status Selector */}
           <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2 font-mono">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2 font-mono">
               Lifecycle Stage
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -169,8 +175,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 onClick={() => setStatus('PLANNED')}
                 className={`py-2 px-3 rounded-lg border text-xs font-medium transition ${
                   status === 'PLANNED'
-                    ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-300'
-                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                    ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 Pre-Trade Plan
@@ -180,8 +186,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 onClick={() => setStatus('OPEN')}
                 className={`py-2 px-3 rounded-lg border text-xs font-medium transition ${
                   status === 'OPEN'
-                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
-                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 Live Position
@@ -191,8 +197,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 onClick={() => setStatus('CLOSED')}
                 className={`py-2 px-3 rounded-lg border text-xs font-medium transition ${
                   status === 'CLOSED'
-                    ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
-                    : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                    ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 Closed & Realized
@@ -203,7 +209,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
           {/* Symbol & Direction Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="col-span-2">
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Symbol / Contract
               </label>
               <input
@@ -211,19 +217,19 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="e.g. NIFTY 24500 CE"
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-white placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-base sm:text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Segment
               </label>
               <select
                 value={segment}
                 onChange={(e) => setSegment(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-gray-200 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-base sm:text-xs text-slate-800 dark:text-gray-200 focus:border-emerald-500 focus:outline-none"
               >
                 <option value="CE">Call (CE)</option>
                 <option value="PE">Put (PE)</option>
@@ -233,17 +239,17 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Direction
               </label>
-              <div className="grid grid-cols-2 gap-1 bg-gray-950 p-1 rounded-xl border border-gray-800">
+              <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-gray-950 p-1 rounded-xl border border-slate-200 dark:border-gray-800">
                 <button
                   type="button"
                   onClick={() => setDirection('LONG')}
                   className={`py-1 text-[11px] font-bold rounded-lg transition ${
                     direction === 'LONG'
-                      ? 'bg-emerald-500 text-white'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
+                      : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   BUY
@@ -253,8 +259,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                   onClick={() => setDirection('SHORT')}
                   className={`py-1 text-[11px] font-bold rounded-lg transition ${
                     direction === 'SHORT'
-                      ? 'bg-rose-500 text-white'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-rose-600 dark:bg-rose-500 text-white'
+                      : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   SELL
@@ -266,7 +272,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
           {/* Pricing & Risk Parameters Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Quantity (Units)
               </label>
               <input
@@ -274,12 +280,12 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="50"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Entry Price (₹)
               </label>
               <input
@@ -288,12 +294,12 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="125.50"
                 value={plannedEntryPrice}
                 onChange={(e) => setPlannedEntryPrice(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Stop Loss (₹)
               </label>
               <input
@@ -302,12 +308,12 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="110.00"
                 value={stopLossPrice}
                 onChange={(e) => setStopLossPrice(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-rose-400 focus:border-rose-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-rose-600 dark:text-rose-400 focus:border-rose-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-400 mb-1">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
                 Target (₹)
               </label>
               <input
@@ -316,15 +322,43 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="160.00"
                 value={targetPrice}
                 onChange={(e) => setTargetPrice(e.target.value)}
-                className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-emerald-400 focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400 focus:border-emerald-500 focus:outline-none"
               />
             </div>
           </div>
 
+          {segment !== 'EQ' && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
+                  Strike Price (optional, for combo detection)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 24500"
+                  value={strike}
+                  onChange={(e) => setStrike(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-gray-400 mb-1">
+                  Contract Expiry (optional)
+                </label>
+                <input
+                  type="date"
+                  value={expiry}
+                  onChange={(e) => setExpiry(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-800 dark:text-gray-200 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Conditional Exit Price for CLOSED status */}
           {status === 'CLOSED' && (
             <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5">
-              <label className="block text-xs font-semibold text-emerald-400 mb-1">
+              <label className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
                 Actual Exit Price (₹)
               </label>
               <input
@@ -333,7 +367,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                 placeholder="155.00"
                 value={exitPrice}
                 onChange={(e) => setExitPrice(e.target.value)}
-                className="w-full rounded-xl border border-emerald-500/30 bg-gray-950 px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-emerald-500/30 bg-white dark:bg-gray-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-emerald-500 focus:outline-none"
                 required={status === 'CLOSED'}
               />
             </div>
@@ -341,10 +375,10 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
 
           {/* What was my plan to do that trade / Thesis */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-1">
               Trade Plan & Thesis
             </label>
-            <p className="text-[11px] text-gray-500 mb-2">
+            <p className="text-[11px] text-slate-500 dark:text-gray-500 mb-2">
               Why did you take or plan this trade? What is the trigger, confirmation, and risk:reward?
             </p>
             <textarea
@@ -352,20 +386,20 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
               value={tradePlan}
               onChange={(e) => setTradePlan(e.target.value)}
               placeholder="e.g. 15m breakout above PDH with strong volume. Waiting for retest of CPR. 1:2.5 Risk-to-reward. Will exit strictly if 5m closes below 110."
-              className="w-full rounded-xl border border-gray-800 bg-gray-950 p-3 text-xs text-gray-100 placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 p-3 text-xs text-slate-900 dark:text-gray-100 placeholder-slate-400 dark:placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
           {/* Strategy Setup Selector */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-gray-400">
                 Strategy Playbook
               </label>
               <button
                 type="button"
                 onClick={() => setIsCreatingStrategy(!isCreatingStrategy)}
-                className="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium"
+                className="text-[11px] text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 dark:hover:text-emerald-300 font-medium"
               >
                 {isCreatingStrategy ? 'Cancel' : '+ New Strategy'}
               </button>
@@ -378,12 +412,12 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                   placeholder="e.g. 15-min CPR Breakout"
                   value={newStrategyName}
                   onChange={(e) => setNewStrategyName(e.target.value)}
-                  className="flex-1 rounded-lg border border-gray-800 bg-gray-950 px-3 py-1.5 text-xs text-white placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
+                  className="flex-1 rounded-lg border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-gray-600 focus:border-emerald-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleCreateStrategy}
-                  className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
+                  className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 dark:hover:bg-emerald-600"
                 >
                   Add
                 </button>
@@ -393,7 +427,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
             <select
               value={strategyId}
               onChange={(e) => setStrategyId(e.target.value)}
-              className="w-full rounded-xl border border-gray-800 bg-gray-950 px-3 py-2 text-xs text-gray-200 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-800 dark:text-gray-200 focus:border-emerald-500 focus:outline-none"
             >
               <option value="">No Strategy Tagged</option>
               {strategies.map((s) => (
@@ -406,7 +440,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
 
           {/* Psychology & Discipline Badges */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-gray-400 mb-2">
               Psychology & Rules
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -419,8 +453,8 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
                     onClick={() => toggleTag(tag)}
                     className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
                       isSelected
-                        ? 'bg-emerald-500 text-white'
-                        : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                        ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
+                        : 'bg-slate-200 dark:bg-gray-800 text-slate-700 dark:text-gray-400 hover:bg-slate-300 dark:hover:bg-gray-700 hover:text-slate-900 dark:hover:text-gray-200'
                     }`}
                   >
                     {tag}
@@ -431,18 +465,18 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
           </div>
 
           {/* Footer actions */}
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-gray-800">
+          <div className="flex items-center justify-end gap-2 pt-4 pb-safe border-t border-slate-200 dark:border-gray-800">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-gray-800 px-4 py-2 text-xs text-gray-400 hover:bg-gray-800 hover:text-white"
+              className="rounded-lg border border-slate-300 dark:border-gray-800 px-4 py-2 text-xs text-slate-600 dark:text-gray-400 hover:bg-slate-100 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-white"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-emerald-500 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50 transition"
+              className="rounded-lg bg-emerald-600 dark:bg-emerald-500 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-500 dark:hover:bg-emerald-600 disabled:opacity-50 transition"
             >
               {saving ? 'Saving...' : status === 'PLANNED' ? 'Save Trade Plan' : 'Log Trade'}
             </button>

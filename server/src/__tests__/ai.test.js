@@ -183,4 +183,37 @@ describe('AI Post-Mortem & Query Services', () => {
     expect(result.answer).toContain('₹1,641.86');
     expect(result.answer).toContain('STT');
   });
+
+  it('routes multi-leg strategy queries deterministically', async () => {
+    vi.spyOn(aiTools, 'getMultiLegStrategiesTool').mockResolvedValue({
+      totalGroups: 2,
+      closedCount: 2,
+      winRate: 100,
+      totalNetPnlPaise: 950000,
+      totalChargesPaise: 42000,
+      byStrategyType: [
+        {
+          strategyType: 'IRON_CONDOR',
+          strategyLabel: 'Iron Condor',
+          count: 1,
+          winRate: 100,
+          netPnlPaise: 620000,
+        },
+        {
+          strategyType: 'SHORT_STRADDLE',
+          strategyLabel: 'Short Straddle',
+          count: 1,
+          winRate: 100,
+          netPnlPaise: 330000,
+        },
+      ],
+      groups: [],
+    });
+
+    const result = await queryTradeDatabase('user123', 'How did my iron condor and straddle strategies perform?');
+    expect(result.toolCalled).toBe('get_multi_leg_strategies');
+    expect(result.answer).toContain('Multi-Leg Options Strategy Breakdown');
+    expect(result.answer).toContain('Iron Condor');
+    expect(result.answer).toContain('₹9,500.00');
+  });
 });
