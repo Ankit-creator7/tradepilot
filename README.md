@@ -1,6 +1,9 @@
 # TradePilot
 
 [![TradePilot CI](https://github.com/Ankit-creator7/tradepilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ankit-creator7/tradepilot/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?logo=vercel)](https://tradepilot-ashen.vercel.app)
+
+**Live Demo:** [https://tradepilot-ashen.vercel.app](https://tradepilot-ashen.vercel.app) — Click **Launch Demo Workspace** to explore pre-loaded F&O trades, Iron Condors, and Behavioral Audits instantly.
 
 A full-stack Indian F&O trading journal, statutory charges engine, multi-leg options strategy detector, and deterministic behavioral analytics workspace built with the MERN stack.
 
