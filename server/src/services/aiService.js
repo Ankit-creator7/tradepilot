@@ -32,11 +32,21 @@ export async function generatePostMortemReview(userId, period = 'weekly') {
   const isNetProfit = (performance.netPnlPaise || 0) >= 0;
 
   // 1. Executive Summary
-  const periodLabel =
-    period === 'weekly' ? 'Past 7 Days' : period === 'monthly' ? 'Past 30 Days' : 'All-Time';
+  const periodPhrase =
+    period === 'weekly'
+      ? 'Over the past 7 days'
+      : period === 'monthly'
+        ? 'Over the past 30 days'
+        : 'Across all time';
+  const emptyPeriodPhrase =
+    period === 'weekly'
+      ? 'in the past 7 days'
+      : period === 'monthly'
+        ? 'in the past 30 days'
+        : 'yet';
   const executiveSummary = performance.tradeCount === 0
-    ? `No closed trades recorded in the ${periodLabel.toLowerCase()}. Log new trades or import your broker executions to generate insights.`
-    : `Over the ${periodLabel.toLowerCase()}, you logged ${performance.tradeCount} closed trades with a ${performance.winRate}% win rate, generating a net result of ${pnlFormatted} and a profit factor of ${performance.profitFactor}. Regulatory charges & brokerage absorbed ${chargesFormatted}. Maximum peak-to-trough drawdown was ${formatRupees(performance.maxDrawdownPaise)}.`;
+    ? `No closed trades recorded ${emptyPeriodPhrase}. Log new trades or import your broker executions to generate insights.`
+    : `${periodPhrase}, you logged ${performance.tradeCount} closed trades with a ${performance.winRate}% win rate, generating a net result of ${pnlFormatted} and a profit factor of ${performance.profitFactor}. Regulatory charges & brokerage absorbed ${chargesFormatted}. Maximum peak-to-trough drawdown was ${formatRupees(performance.maxDrawdownPaise)}.`;
 
   // 2. What Went Right
   const whatWentRight = [];

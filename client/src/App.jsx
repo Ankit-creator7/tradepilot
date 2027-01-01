@@ -319,6 +319,7 @@ function Dashboard() {
   const [isCreateTradeOpen, setIsCreateTradeOpen] = useState(false);
   const [selectedTrade, setSelectedTrade] = useState(null);
   const [trades, setTrades] = useState([]);
+  const [tradesLoading, setTradesLoading] = useState(false);
   const [allTradesCache, setAllTradesCache] = useState([]);
   const [metrics, setMetrics] = useState(null);
   const [analytics, setAnalytics] = useState(null);
@@ -414,6 +415,7 @@ function Dashboard() {
   }
 
   async function fetchTrades(bounds = periodBounds, filters = tradeFilters) {
+    setTradesLoading(true);
     try {
       const params = buildFilterQueryParams(bounds, filters, { limit: '200' });
       const res = await fetch(`/api/trades?${params.toString()}`);
@@ -428,6 +430,8 @@ function Dashboard() {
       }
     } catch (err) {
       console.error('Failed to fetch trades:', err);
+    } finally {
+      setTradesLoading(false);
     }
   }
 
@@ -846,7 +850,9 @@ function Dashboard() {
                 )}
               </div>
               <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                {activeTrades.length} positions • PF {analytics?.overview?.profitFactor ?? '0.00'}
+                {tradesLoading && !activeMetrics
+                  ? 'Loading positions…'
+                  : `${activeTrades.length} positions • PF ${analytics?.overview?.profitFactor ?? '0.00'}`}
               </p>
             </div>
           </div>
@@ -1439,12 +1445,12 @@ function Dashboard() {
             isOpen={!!selectedTrade}
             onClose={() => setSelectedTrade(null)}
             onUpdateTrade={(updated) => {
-              setTrades(trades.map((t) => (t._id === updated._id ? updated : t)));
+              setTrades((prev) => prev.map((t) => (t._id === updated._id ? updated : t)));
               setSelectedTrade(updated);
               loadData();
             }}
             onDeleteTrade={(deletedId) => {
-              setTrades(trades.filter((t) => t._id !== deletedId));
+              setTrades((prev) => prev.filter((t) => t._id !== deletedId));
               loadData();
             }}
           />

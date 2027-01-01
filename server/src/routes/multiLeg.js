@@ -36,10 +36,10 @@ router.post('/detect', requireAuth, async (req, res, next) => {
 // PATCH /api/multi-leg/:id - Update journal notes on a multi-leg strategy group
 router.patch('/:id', requireAuth, async (req, res, next) => {
   try {
-    const { notes } = req.body;
+    const { notes } = req.body ?? {};
     const updated = await MultiLegGroup.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
-      { $set: { notes: typeof notes === 'string' ? notes : '' } },
+      { $set: { notes: typeof notes === 'string' ? notes.slice(0, 5000) : '' } },
       { new: true },
     ).lean();
 

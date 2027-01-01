@@ -20,7 +20,9 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
     trade?.avgExitPaise ? (trade.avgExitPaise / 100).toFixed(2) : ''
   );
   const [tags, setTags] = useState(trade?.tags || []);
-  const [strategyId, setStrategyId] = useState(trade?.strategyId?._id || trade?.strategyId || '');
+  const [strategyId, setStrategyId] = useState(
+    trade?.strategyId?._id || (typeof trade?.strategyId === 'string' ? trade.strategyId : '')
+  );
   const [strategies, setStrategies] = useState([]);
   const [newStrategyName, setNewStrategyName] = useState('');
   const [isCreatingStrategy, setIsCreatingStrategy] = useState(false);
@@ -34,7 +36,9 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
     setTradePlan(trade.tradePlan || '');
     setExitPriceInput(trade.avgExitPaise ? (trade.avgExitPaise / 100).toFixed(2) : '');
     setTags(trade.tags || []);
-    setStrategyId(trade.strategyId?._id || trade.strategyId || '');
+    setStrategyId(
+      trade.strategyId?._id || (typeof trade.strategyId === 'string' ? trade.strategyId : '')
+    );
     setSavedSuccess(false);
     fetchStrategies();
   }, [isOpen, trade]);
@@ -43,7 +47,7 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
 
   async function fetchStrategies() {
     try {
-      const res = await fetch('/api/strategies');
+      const res = await fetch('/api/strategies', { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
         setStrategies(data.strategies || []);
@@ -364,6 +368,12 @@ export default function TradeDetailModal({ trade, isOpen, onClose, onUpdateTrade
               className="w-full rounded-xl border border-slate-300 dark:border-gray-800 bg-slate-50 dark:bg-gray-950 px-3 py-2 text-xs text-slate-800 dark:text-gray-200 focus:border-emerald-500 focus:outline-none"
             >
               <option value="">No Strategy Tagged</option>
+              {trade?.strategyId?._id &&
+                !strategies.some((s) => String(s._id) === String(trade.strategyId._id)) && (
+                  <option value={trade.strategyId._id}>
+                    {trade.strategyId.name || 'Assigned Strategy'}
+                  </option>
+                )}
               {strategies.map((s) => (
                 <option key={s._id} value={s._id}>
                   {s.name}

@@ -107,6 +107,48 @@ describe('AI Post-Mortem & Query Services', () => {
     expect(review.actionableRules[0]).toContain('timeout');
   });
 
+  it('formats all-time executive summary without grammatical awkwardness', async () => {
+    vi.spyOn(aiTools, 'generateReviewDataTool').mockResolvedValue({
+      period: 'all',
+      performance: {
+        tradeCount: 35,
+        winningTrades: 18,
+        losingTrades: 17,
+        winRate: 51.4,
+        profitFactor: 1.57,
+        netPnlPaise: 1085890,
+        grossPnlPaise: 1183875,
+        chargesPaise: 97985,
+        maxDrawdownPaise: 713495,
+      },
+      behavioral: {
+        summary: {
+          revengeTradeCount: 0,
+          revengePnlPaise: 0,
+          overtradingDaysCount: 0,
+          stopLossBreachCount: 0,
+          ruleComplianceRate: 100,
+          currentStreak: { type: 'WIN', count: 1 },
+          maxWinStreak: 1,
+          maxLossStreak: 1,
+        },
+        revengeTrades: [],
+        overtradingDays: [],
+        stopLossViolations: [],
+        streaks: { current: { type: 'WIN', count: 1 }, maxWin: 1, maxLoss: 1 },
+        timeOfDay: [],
+        holdingTime: { avgWinMinutes: 20, avgLossMinutes: 15, ratio: 0.75 },
+      },
+      topWinners: [],
+      topLosers: [],
+      playbookBreakdown: [],
+    });
+
+    const review = await generatePostMortemReview('user123', 'all');
+    expect(review.executiveSummary).toContain('Across all time, you logged 35 closed trades');
+    expect(review.executiveSummary).not.toContain('Over the all-time');
+  });
+
   it('routes natural language symbol query deterministically', async () => {
     vi.spyOn(aiTools, 'getPerformanceSummaryTool').mockResolvedValue({
       tradeCount: 4,

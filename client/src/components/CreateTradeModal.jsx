@@ -465,7 +465,7 @@ export default function CreateTradeModal({ isOpen, onClose, onTradeCreated }) {
           </div>
 
           {/* Footer actions */}
-          <div className="flex items-center justify-end gap-2 pt-4 pb-safe border-t border-slate-200 dark:border-gray-800">
+          <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-6 sm:-mb-6 px-4 sm:px-6 py-3 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm flex items-center justify-end gap-2 border-t border-slate-200 dark:border-gray-800">
             <button
               type="button"
               onClick={onClose}
